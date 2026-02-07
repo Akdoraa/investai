@@ -145,7 +145,7 @@ export function ResearchPanel({ data, events, amount, riskLevel, onClose }: Prop
   const uniqueSources = Array.from(new Set(allEvidence.map(e => e.source)));
 
   return (
-    <div className="fixed inset-0 z-[70] bg-black/98 flex flex-col">
+    <div className="fixed inset-0 z-[70] bg-black flex flex-col">
       <div className="flex items-center justify-between gap-2 px-5 py-3 border-b border-white/10 shrink-0">
         <div className="flex items-center gap-3">
           <Button size="icon" variant="ghost" onClick={onClose} className="text-white/60 hover:text-white" data-testid="button-back-from-research">
