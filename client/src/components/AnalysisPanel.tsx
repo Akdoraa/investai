@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
-import { X, Brain, Loader2, Sparkles, ArrowRight } from "lucide-react";
+import { X, Brain, Loader2, Sparkles, ArrowRight, FileText } from "lucide-react";
+import { ResearchPanel } from "./ResearchPanel";
 
 interface AgentEvent {
   agentId: string;
@@ -94,7 +95,9 @@ export function AnalysisPanel({ amount, riskLevel, onClose, onInvest }: Props) {
   const [connections, setConnections] = useState<Connection[]>([]);
   const [connCoords, setConnCoords] = useState<Map<string, { x1: number; y1: number; x2: number; y2: number }>>(new Map());
   const [showConclusion, setShowConclusion] = useState(false);
-  const [conclusionText, setConclusionText] = useState("");
+  const [conclusionMessage, setConclusionMessage] = useState("");
+  const [conclusionData, setConclusionData] = useState<any>(null);
+  const [showResearch, setShowResearch] = useState(false);
   const treeRef = useRef<HTMLDivElement>(null);
   const nodeRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const rafRef = useRef<number>(0);
@@ -114,7 +117,8 @@ export function AnalysisPanel({ amount, riskLevel, onClose, onInvest }: Props) {
         setEvents((prev) => [...prev, event]);
 
         if (event.agentId === "boss" && event.type === "complete") {
-          setConclusionText(event.message);
+          setConclusionMessage(event.message);
+          setConclusionData(event.data);
           setTimeout(() => setShowConclusion(true), 600);
         }
 
@@ -245,9 +249,7 @@ export function AnalysisPanel({ amount, riskLevel, onClose, onInvest }: Props) {
   const getChildNodes = (parentId: string) =>
     Array.from(nodes.values()).filter((n) => n.parentId === parentId);
 
-  const handleInvestFromConclusion = () => {
-    onInvest();
-  };
+  const allocations = conclusionData?.allocations || [];
 
   return (
     <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex flex-col">
@@ -433,8 +435,8 @@ export function AnalysisPanel({ amount, riskLevel, onClose, onInvest }: Props) {
         </div>
       </div>
 
-      {showConclusion && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4" onClick={() => {}}>
+      {showConclusion && !showResearch && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
 
           <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
@@ -469,29 +471,63 @@ export function AnalysisPanel({ amount, riskLevel, onClose, onInvest }: Props) {
                 style={{ background: "linear-gradient(90deg, #a78bfa, #f472b6, #60a5fa, #fbbf24)" }}>
               </div>
 
-              <div className="p-6 flex flex-col gap-5">
+              <div className="p-6 flex flex-col gap-4">
                 <div className="flex items-center justify-center gap-2">
                   <Sparkles className="w-5 h-5 text-purple-400" />
                   <h3 className="text-lg font-bold text-white">Swarm Analysis Complete</h3>
                   <Sparkles className="w-5 h-5 text-purple-400" />
                 </div>
 
-                <div className="rounded-md bg-white/5 p-4 max-h-48 overflow-y-auto">
-                  <p className="text-sm text-white/80 whitespace-pre-line leading-relaxed">{conclusionText}</p>
-                </div>
+                <p className="text-sm text-white/60 text-center leading-relaxed">{conclusionMessage}</p>
 
-                <Button
-                  size="lg"
-                  onClick={handleInvestFromConclusion}
-                  className="w-full text-base relative overflow-visible"
-                  style={{ background: "linear-gradient(135deg, hsl(258 70% 60%), hsl(280 70% 50%))" }}
-                  data-testid="button-invest-from-analysis"
-                >
-                  <span className="flex items-center gap-2">
-                    Invest ${amount.toLocaleString()} Now
-                    <ArrowRight className="w-4 h-4" />
-                  </span>
-                </Button>
+                {allocations.length > 0 && (
+                  <div className="flex flex-wrap gap-2 justify-center">
+                    {allocations.map((alloc: any) => (
+                      <div
+                        key={alloc.symbol}
+                        className="flex items-center gap-2 rounded-md px-3 py-2 border border-purple-500/20 transition-all"
+                        style={{ background: "rgba(168,85,247,0.08)" }}
+                        data-testid={`allocation-${alloc.symbol}`}
+                      >
+                        <span className="text-[10px] font-bold text-purple-300 bg-purple-500/20 rounded px-1.5 py-0.5">{alloc.symbol}</span>
+                        <span className="text-xs text-white/80">{alloc.asset}</span>
+                        <span className="text-xs font-bold text-emerald-400">{alloc.pct}%</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {conclusionData?.expectedReturn && (
+                  <p className="text-[10px] text-white/30 text-center">
+                    Expected annual return: {conclusionData.expectedReturn} &middot; IBKR MKT orders via SMART/USD
+                  </p>
+                )}
+
+                <div className="flex gap-2">
+                  <Button
+                    size="lg"
+                    onClick={onInvest}
+                    className="flex-1 text-base relative overflow-visible"
+                    style={{ background: "linear-gradient(135deg, hsl(258 70% 60%), hsl(280 70% 50%))" }}
+                    data-testid="button-invest-from-analysis"
+                  >
+                    <span className="flex items-center gap-2">
+                      Invest ${amount.toLocaleString()}
+                      <ArrowRight className="w-4 h-4" />
+                    </span>
+                  </Button>
+
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    onClick={() => setShowResearch(true)}
+                    className="border-purple-500/30 text-purple-300"
+                    data-testid="button-view-research"
+                  >
+                    <FileText className="w-4 h-4 mr-1.5" />
+                    View Research
+                  </Button>
+                </div>
 
                 <button
                   onClick={onClose}
@@ -502,12 +538,25 @@ export function AnalysisPanel({ amount, riskLevel, onClose, onInvest }: Props) {
                 </button>
 
                 <p className="text-[10px] text-white/20 text-center">
-                  Powered by <a href="https://github.com/agent-field/agentfield" target="_blank" rel="noopener noreferrer" className="text-purple-400/40 hover:text-purple-300">AgentField</a>
+                  Powered by{" "}
+                  <a href="https://github.com/agent-field/agentfield" target="_blank" rel="noopener noreferrer" className="text-purple-400/40 hover:text-purple-300">AgentField</a>
+                  {" "}&middot;{" "}
+                  <a href="https://github.com/jason-hum/agentfield-hackathon" target="_blank" rel="noopener noreferrer" className="text-purple-400/40 hover:text-purple-300">IBKR Trade API</a>
                 </p>
               </div>
             </div>
           </div>
         </div>
+      )}
+
+      {showResearch && conclusionData && (
+        <ResearchPanel
+          data={conclusionData}
+          events={events}
+          amount={amount}
+          riskLevel={riskLevel}
+          onClose={() => setShowResearch(false)}
+        />
       )}
     </div>
   );

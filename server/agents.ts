@@ -523,31 +523,125 @@ async function runDomain(res: Response, domain: DomainDef): Promise<DomainResult
   return { id: domain.id, name: domain.name, conclusion, subDomains: subResults, overallSentiment: avgSentiment };
 }
 
+// === IBKR TRADE EXECUTION DATA (from github.com/jason-hum/agentfield-hackathon) ===
+
+interface IBKRAllocation {
+  asset: string;
+  symbol: string;
+  pct: number;
+  amount: number;
+  action: "BUY";
+  orderType: "MKT" | "LMT";
+  secType: "STK" | "CRYPTO" | "CMDTY" | "BOND";
+}
+
+const IBKR_ALLOCATION_TEMPLATES: Record<string, { asset: string; symbol: string; secType: "STK" | "CRYPTO" | "CMDTY" | "BOND" }[]> = {
+  conservative: [
+    { asset: "S&P 500 Index", symbol: "SPY", secType: "STK" },
+    { asset: "US Treasury Bonds", symbol: "TLT", secType: "BOND" },
+    { asset: "Blue-chip Tech", symbol: "QQQ", secType: "STK" },
+    { asset: "Gold", symbol: "GLD", secType: "CMDTY" },
+    { asset: "Healthcare", symbol: "XLV", secType: "STK" },
+  ],
+  balanced: [
+    { asset: "S&P 500 Index", symbol: "SPY", secType: "STK" },
+    { asset: "Growth Tech", symbol: "QQQ", secType: "STK" },
+    { asset: "Healthcare", symbol: "XLV", secType: "STK" },
+    { asset: "International Markets", symbol: "VEA", secType: "STK" },
+    { asset: "Bitcoin", symbol: "BTC", secType: "CRYPTO" },
+    { asset: "Commodities", symbol: "DJP", secType: "CMDTY" },
+    { asset: "Real Estate", symbol: "VNQ", secType: "STK" },
+  ],
+  aggressive: [
+    { asset: "Growth Tech", symbol: "QQQ", secType: "STK" },
+    { asset: "Bitcoin & Ethereum", symbol: "BTC", secType: "CRYPTO" },
+    { asset: "Emerging Markets", symbol: "VWO", secType: "STK" },
+    { asset: "Momentum Plays", symbol: "MTUM", secType: "STK" },
+    { asset: "S&P 500", symbol: "SPY", secType: "STK" },
+    { asset: "Sector Rotation", symbol: "XLK", secType: "STK" },
+    { asset: "DeFi Exposure", symbol: "ETH", secType: "CRYPTO" },
+  ],
+  "high-risk": [
+    { asset: "Crypto Portfolio", symbol: "BTC", secType: "CRYPTO" },
+    { asset: "High-Growth Tech", symbol: "ARKK", secType: "STK" },
+    { asset: "Emerging Markets", symbol: "VWO", secType: "STK" },
+    { asset: "Leveraged ETFs", symbol: "TQQQ", secType: "STK" },
+    { asset: "Momentum", symbol: "MTUM", secType: "STK" },
+    { asset: "Arbitrage", symbol: "MNA", secType: "STK" },
+    { asset: "NFTs/GameFi", symbol: "ETH", secType: "CRYPTO" },
+  ],
+};
+
+const ALLOCATION_PCTS: Record<string, number[]> = {
+  conservative: [35, 25, 15, 15, 10],
+  balanced: [25, 20, 15, 15, 10, 10, 5],
+  aggressive: [25, 20, 15, 15, 10, 10, 5],
+  "high-risk": [30, 20, 15, 10, 10, 10, 5],
+};
+
+function buildAllocations(amount: number, riskLabel: string): IBKRAllocation[] {
+  const templates = IBKR_ALLOCATION_TEMPLATES[riskLabel] || IBKR_ALLOCATION_TEMPLATES.balanced;
+  const pcts = ALLOCATION_PCTS[riskLabel] || ALLOCATION_PCTS.balanced;
+  return templates.map((t, i) => ({
+    asset: t.asset,
+    symbol: t.symbol,
+    pct: pcts[i],
+    amount: Math.round((amount * pcts[i]) / 100),
+    action: "BUY" as const,
+    orderType: "MKT" as const,
+    secType: t.secType,
+  }));
+}
+
 // === BOSS CONCLUSION ===
 
-function generateBossConclusion(domains: DomainResult[], amount: number, riskLevel: number): string {
+interface BossData {
+  allocations: IBKRAllocation[];
+  riskLabel: string;
+  marketOutlook: string;
+  expectedReturn: string;
+  totalSpecialists: number;
+  totalSubDomains: number;
+  domainSummaries: { name: string; conclusion: string; sentiment: number }[];
+  ibkrIntegration: {
+    source: string;
+    tradeApi: string;
+    orderSchema: string[];
+  };
+}
+
+function generateBossConclusion(domains: DomainResult[], amount: number, riskLevel: number): { message: string; data: BossData } {
   const riskLabel = riskLevel <= 3 ? "conservative" : riskLevel <= 6 ? "balanced" : riskLevel <= 8 ? "aggressive" : "high-risk";
 
   const avgSentiment = domains.reduce((s, d) => s + d.overallSentiment, 0) / domains.length;
   const marketOutlook = avgSentiment > 0.5 ? "favorable" : avgSentiment < -0.5 ? "cautious" : "neutral";
 
-  const allocations: Record<string, Record<string, number>> = {
-    conservative: { "S&P 500 Index (SPY)": 35, "US Treasury Bonds": 25, "Blue-chip Tech": 15, "Gold/Stable Assets": 15, "Healthcare": 10 },
-    balanced: { "S&P 500 Index (SPY)": 25, "Growth Tech": 20, "Healthcare": 15, "International Markets": 15, "Crypto (BTC)": 10, "Commodities": 10, "Real Estate": 5 },
-    aggressive: { "Growth Tech": 25, "Crypto (BTC, ETH)": 20, "Emerging Markets": 15, "Momentum Plays": 15, "S&P 500 (SPY)": 10, "Sector Rotation": 10, "DeFi": 5 },
-    "high-risk": { "Crypto (BTC, ETH, DeFi)": 30, "High-Growth Tech": 20, "Emerging Markets": 15, "Leveraged ETFs": 10, "Momentum": 10, "Arbitrage": 10, "NFTs/GameFi": 5 },
-  };
-
-  const alloc = allocations[riskLabel] || allocations.balanced;
-  const lines = Object.entries(alloc)
-    .map(([asset, pct]) => `  - ${asset}: $${((amount * pct) / 100).toFixed(0)} (${pct}%)`)
-    .join("\n");
+  const allocations = buildAllocations(amount, riskLabel);
+  const expectedReturn = riskLevel <= 3 ? "4-8%" : riskLevel <= 6 ? "8-18%" : riskLevel <= 8 ? "15-35%" : "20-50%+";
 
   const totalSpecialists = domains.reduce((t, d) => t + d.subDomains.reduce((s, sub) => s + sub.specialists.length, 0), 0);
   const totalSubs = domains.reduce((t, d) => t + d.subDomains.length, 0);
-  const domainSummaries = domains.map(d => `  [${d.name}]: ${d.conclusion}`).join("\n");
+  const domainSummaries = domains.map(d => ({ name: d.name, conclusion: d.conclusion, sentiment: d.overallSentiment }));
 
-  return `FINAL INVESTMENT RECOMMENDATION\n\n${totalSpecialists} specialist agents analyzed across ${domains.length} domains and ${totalSubs} sub-domains.\n\nMarket outlook: ${marketOutlook.toUpperCase()}\n\nDomain summaries:\n${domainSummaries}\n\nRecommended ${riskLabel} allocation for $${amount.toLocaleString()}:\n${lines}\n\nExpected annual return range: ${riskLevel <= 3 ? "4-8%" : riskLevel <= 6 ? "8-18%" : riskLevel <= 8 ? "15-35%" : "20-50%+"} (with proportional risk).\n\nPowered by AgentField 100-agent swarm architecture.`;
+  const message = `${totalSpecialists} agents analyzed across ${domains.length} domains. Market outlook: ${marketOutlook.toUpperCase()}. Recommended ${riskLabel} allocation for $${amount.toLocaleString()} with expected annual return of ${expectedReturn}.`;
+
+  return {
+    message,
+    data: {
+      allocations,
+      riskLabel,
+      marketOutlook,
+      expectedReturn,
+      totalSpecialists,
+      totalSubDomains: totalSubs,
+      domainSummaries,
+      ibkrIntegration: {
+        source: "github.com/jason-hum/agentfield-hackathon",
+        tradeApi: "execute_trade(TradeRequest) -> TradeResult",
+        orderSchema: ["action: BUY|SELL", "symbol: string", "order_type: MKT|LMT", "quantity: number", "sec_type: STK|CRYPTO|CMDTY", "exchange: SMART", "currency: USD", "transmit: boolean"],
+      },
+    },
+  };
 }
 
 // === MAIN ENTRY ===
@@ -587,11 +681,12 @@ export async function runAnalysis(res: Response, amount: number, riskLevel: numb
   });
   await delay(600);
 
-  const conclusion = generateBossConclusion(domainResults, amount, riskLevel);
+  const { message: bossMessage, data: bossData } = generateBossConclusion(domainResults, amount, riskLevel);
 
   sendEvent(res, {
     agentId: "boss", agentName: "Investment Director", type: "complete", level: "boss",
-    message: conclusion,
+    message: bossMessage,
+    data: bossData,
   });
 
   res.write("data: [DONE]\n\n");

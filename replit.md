@@ -75,11 +75,23 @@ All streamed in real-time via SSE with animated gradient tree visualization.
 - Demo user ID: "demo-user"
 
 ## Recent Changes
+- 2025-02-07: Integrated IBKR trade data from github.com/jason-hum/agentfield-hackathon - structured allocations with symbol, secType, orderType, SMART/USD routing
+- 2025-02-07: Conclusion popup now shows allocation "buttons" (symbol + asset + percentage) instead of bullet points
+- 2025-02-07: Added "View Research" button next to "Invest Now" - opens full structured research paper (Harvard PhD finance style)
+- 2025-02-07: ResearchPanel component with 6 sections: Executive Summary, Market Environment, Agent Findings, Risk Assessment, Portfolio Allocation, Trade Execution Infrastructure
 - 2025-02-07: Scaled to 100-agent swarm: 5 domains (Sectors, Regional, Strategies, Commodities, Crypto) with 38 sub-domains and 100 named specialist agents
 - 2025-02-07: SVG gradient tree visualization with animated bezier curve connections showing real-time data flow between agents
-- 2025-02-07: Button text updated: "See AI Analysis"
 - 2025-02-07: Simplified to single-page app with invest form, risk slider, AI predictions
 - 2025-02-07: Purple/blue gradient theme, removed sidebar/multi-page navigation
+
+### Key Components
+- `client/src/components/ResearchPanel.tsx` - Full research paper view with IBKR integration details
+- `client/src/components/AnalysisPanel.tsx` - Live 100-agent swarm tree with conclusion popup (allocation buttons + View Research)
+
+### IBKR Integration Data (from github.com/jason-hum/agentfield-hackathon)
+- Trade API: `execute_trade(TradeRequest) -> TradeResult`
+- Order Schema: action (BUY/SELL), symbol, order_type (MKT/LMT), quantity, sec_type (STK/CRYPTO/CMDTY/BOND), exchange (SMART), currency (USD)
+- Allocations mapped to IBKR-compatible symbols: SPY, QQQ, TLT, GLD, XLV, VEA, BTC, ETH, VWO, MTUM, etc.
 
 ## User Preferences
 - Wants SIMPLE app - invest and boom, it invests
@@ -87,4 +99,5 @@ All streamed in real-time via SSE with animated gradient tree visualization.
 - Just: amount invested, amount earned, invest button with risk slider
 - AI predictions on each risk level
 - Live agent analysis showing how agents work together
+- Conclusion popup: allocation buttons (not bullet points), View Research button for full report
 - Hackathon project - speed is priority
