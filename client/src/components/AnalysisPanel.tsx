@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
-import { X, Brain, Loader2 } from "lucide-react";
+import { X, Brain, Loader2, Sparkles, ArrowRight } from "lucide-react";
 
 interface AgentEvent {
   agentId: string;
@@ -56,14 +56,14 @@ function getColorForId(id: string): string {
 }
 
 function getSpecialistColor(parentId: string): string {
-  const parentColor = SUB_CATEGORY_COLORS[parentId];
-  return parentColor || "#94a3b8";
+  return SUB_CATEGORY_COLORS[parentId] || "#94a3b8";
 }
 
 interface Props {
   amount: number;
   riskLevel: number;
   onClose: () => void;
+  onInvest: () => void;
 }
 
 interface TreeNode {
@@ -75,7 +75,6 @@ interface TreeNode {
   status: "idle" | "active" | "concluded" | "complete";
   lastMessage: string;
   intensity?: number;
-  expanded: boolean;
 }
 
 interface Connection {
@@ -88,16 +87,18 @@ interface Connection {
   concluded: boolean;
 }
 
-export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
+export function AnalysisPanel({ amount, riskLevel, onClose, onInvest }: Props) {
   const [events, setEvents] = useState<AgentEvent[]>([]);
   const [isRunning, setIsRunning] = useState(true);
   const [nodes, setNodes] = useState<Map<string, TreeNode>>(new Map());
   const [connections, setConnections] = useState<Connection[]>([]);
   const [connCoords, setConnCoords] = useState<Map<string, { x1: number; y1: number; x2: number; y2: number }>>(new Map());
-  const logRef = useRef<HTMLDivElement>(null);
+  const [showConclusion, setShowConclusion] = useState(false);
+  const [conclusionText, setConclusionText] = useState("");
   const treeRef = useRef<HTMLDivElement>(null);
   const nodeRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const rafRef = useRef<number>(0);
+  const [agentCount, setAgentCount] = useState(0);
 
   useEffect(() => {
     const es = new EventSource(`/api/analyze?amount=${amount}&riskLevel=${riskLevel}`);
@@ -111,6 +112,11 @@ export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
       try {
         const event: AgentEvent = JSON.parse(e.data);
         setEvents((prev) => [...prev, event]);
+
+        if (event.agentId === "boss" && event.type === "complete") {
+          setConclusionText(event.message);
+          setTimeout(() => setShowConclusion(true), 600);
+        }
 
         setNodes((prev) => {
           const next = new Map(prev);
@@ -137,8 +143,8 @@ export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
               status: event.type === "thinking" ? "active" : event.type === "complete" ? "complete" : "active",
               lastMessage: event.message,
               intensity: event.intensity,
-              expanded: event.level === "boss" || event.level === "category",
             });
+            setAgentCount((c) => c + 1);
           }
 
           return next;
@@ -228,50 +234,50 @@ export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
     return () => { el.removeEventListener("scroll", handler); window.removeEventListener("resize", handler); };
   }, [computeCoords]);
 
-  useEffect(() => {
-    if (logRef.current) {
-      logRef.current.scrollTop = logRef.current.scrollHeight;
-    }
-  }, [events]);
-
   const setNodeRef = useCallback((id: string, el: HTMLDivElement | null) => {
     if (el) nodeRefs.current.set(id, el);
     else nodeRefs.current.delete(id);
   }, []);
 
-  const toggleExpand = useCallback((id: string) => {
-    setNodes((prev) => {
-      const next = new Map(prev);
-      const node = next.get(id);
-      if (node) node.expanded = !node.expanded;
-      return next;
-    });
-  }, []);
-
   const bossNode = nodes.get("boss");
   const categoryNodes = Array.from(nodes.values()).filter((n) => n.level === "category");
-  const conclusionEvent = events.find((e) => e.agentId === "boss" && e.type === "complete");
 
   const getChildNodes = (parentId: string) =>
     Array.from(nodes.values()).filter((n) => n.parentId === parentId);
 
+  const handleInvestFromConclusion = () => {
+    onInvest();
+  };
+
   return (
     <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex flex-col">
       <style>{`
-        @keyframes flowPulse {
-          0%, 100% { stroke-opacity: 0.25; }
-          50% { stroke-opacity: 0.8; }
+        @keyframes branchFlow {
+          0% { stroke-dashoffset: 24; stroke-opacity: 0.7; }
+          100% { stroke-dashoffset: 0; stroke-opacity: 0.4; }
         }
-        @keyframes flowDash {
-          to { stroke-dashoffset: -20; }
+        @keyframes branchGlow {
+          0%, 100% { stroke-opacity: 0.2; }
+          50% { stroke-opacity: 0.7; }
         }
-        @keyframes glowPulse {
-          0%, 100% { opacity: 0.15; }
-          50% { opacity: 0.5; }
+        @keyframes fadeInUp {
+          from { opacity: 0; transform: translateY(20px) scale(0.95); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
         }
-        .conn-active { animation: flowPulse 1.5s ease-in-out infinite; }
-        .conn-dash { animation: flowDash 0.8s linear infinite; }
-        .node-glow { animation: glowPulse 2s ease-in-out infinite; }
+        @keyframes celebrateGlow {
+          0%, 100% { opacity: 0.3; transform: scale(1); }
+          50% { opacity: 0.6; transform: scale(1.05); }
+        }
+        @keyframes particleFloat {
+          0% { opacity: 0; transform: translateY(0) scale(0); }
+          20% { opacity: 1; transform: translateY(-20px) scale(1); }
+          100% { opacity: 0; transform: translateY(-80px) scale(0.5); }
+        }
+        .branch-active { animation: branchGlow 1.5s ease-in-out infinite; }
+        .branch-flow { animation: branchFlow 0.6s linear infinite; }
+        .conclusion-enter { animation: fadeInUp 0.5s ease-out forwards; }
+        .celebrate-glow { animation: celebrateGlow 2s ease-in-out infinite; }
+        .particle { animation: particleFloat 2s ease-out forwards; }
       `}</style>
 
       <div className="flex items-center justify-between gap-2 px-5 py-3 border-b border-white/10 shrink-0">
@@ -282,7 +288,7 @@ export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
           <div>
             <h2 className="font-semibold text-sm text-white" data-testid="text-analysis-title">100-Agent Financial Swarm</h2>
             <p className="text-xs text-white/50">
-              {isRunning ? "100 specialist agents analyzing..." : "Swarm analysis complete"}
+              {isRunning ? `${agentCount} agents deployed...` : `${agentCount} agents completed`}
               {" "}&middot; ${amount.toLocaleString()} at risk {riskLevel}/10
             </p>
           </div>
@@ -298,337 +304,325 @@ export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
         </div>
       </div>
 
-      <div className="flex flex-1 overflow-hidden min-h-0">
-        <div ref={treeRef} className="flex-1 overflow-auto relative" data-testid="analysis-tree">
-          <svg
-            className="absolute inset-0 w-full h-full pointer-events-none"
-            style={{ minWidth: "100%", minHeight: "100%", zIndex: 0 }}
-          >
-            <defs>
-              {connections.map((conn) => (
-                <linearGradient key={`grad-${conn.id}`} id={`grad-${conn.id.replace(/[^a-zA-Z0-9]/g, "_")}`} x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stopColor={conn.color1} stopOpacity={conn.concluded ? 0.7 : 0.5} />
-                  <stop offset="100%" stopColor={conn.color2} stopOpacity={conn.concluded ? 0.7 : 0.5} />
-                </linearGradient>
-              ))}
-              {connections.filter(c => c.active).map((conn) => (
-                <linearGradient key={`glow-${conn.id}`} id={`glow-${conn.id.replace(/[^a-zA-Z0-9]/g, "_")}`} x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stopColor={conn.color1} stopOpacity={0.9} />
-                  <stop offset="50%" stopColor="#ffffff" stopOpacity={0.6} />
-                  <stop offset="100%" stopColor={conn.color2} stopOpacity={0.9} />
-                </linearGradient>
-              ))}
-            </defs>
+      <div ref={treeRef} className="flex-1 overflow-auto relative" data-testid="analysis-tree">
+        <svg
+          className="absolute inset-0 w-full h-full pointer-events-none"
+          style={{ minWidth: "100%", minHeight: "100%", zIndex: 0 }}
+        >
+          <defs>
             {connections.map((conn) => {
-              const coords = connCoords.get(conn.id);
-              if (!coords) return null;
-              const { x1, y1, x2, y2 } = coords;
-              const midY = (y1 + y2) / 2;
-              const path = `M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`;
               const gradId = conn.id.replace(/[^a-zA-Z0-9]/g, "_");
-              const glowId = `glow-${gradId}`;
-
               return (
-                <g key={conn.id}>
-                  {conn.active && (
-                    <path
-                      d={path}
-                      fill="none"
-                      stroke={`url(#${glowId})`}
-                      strokeWidth="5"
-                      className="conn-active"
-                      style={{ filter: `drop-shadow(0 0 4px ${conn.color2})` }}
-                    />
-                  )}
+                <linearGradient key={`grad-${conn.id}`} id={`grad-${gradId}`} x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stopColor={conn.color1} stopOpacity={conn.concluded ? 0.6 : 0.4} />
+                  <stop offset="100%" stopColor={conn.color2} stopOpacity={conn.concluded ? 0.6 : 0.4} />
+                </linearGradient>
+              );
+            })}
+          </defs>
+          {connections.map((conn) => {
+            const coords = connCoords.get(conn.id);
+            if (!coords) return null;
+            const { x1, y1, x2, y2 } = coords;
+            const midY = (y1 + y2) / 2;
+            const path = `M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`;
+            const gradId = conn.id.replace(/[^a-zA-Z0-9]/g, "_");
+
+            return (
+              <g key={conn.id}>
+                {conn.active && (
                   <path
                     d={path}
                     fill="none"
-                    stroke={`url(#${gradId})`}
-                    strokeWidth={conn.concluded ? 1.5 : conn.active ? 1.5 : 1}
-                    strokeOpacity={conn.concluded ? 0.5 : conn.active ? 0.7 : 0.15}
+                    stroke={conn.color2}
+                    strokeWidth="6"
+                    strokeOpacity="0.08"
+                    style={{ filter: `blur(4px)` }}
                   />
-                  {conn.active && (
-                    <path
-                      d={path}
-                      fill="none"
-                      stroke="#ffffff"
-                      strokeWidth="1"
-                      strokeDasharray="3 12"
-                      className="conn-dash"
-                      strokeOpacity="0.5"
-                    />
-                  )}
-                  {conn.concluded && (
-                    <circle r="2" fill={conn.color2} opacity="0.7">
-                      <animateMotion dur="2.5s" repeatCount="indefinite" path={path} />
-                    </circle>
-                  )}
-                </g>
-              );
-            })}
-          </svg>
-
-          <div className="relative p-4 lg:p-6" style={{ zIndex: 1 }}>
-            {bossNode && (
-              <div className="flex flex-col items-center">
-                <div ref={(el) => setNodeRef("boss", el)}>
-                  <BossNodeCard node={bossNode} isRunning={isRunning} />
-                </div>
-
-                <div className="h-6" />
-
-                <div className="flex justify-center gap-3 lg:gap-4 flex-wrap">
-                  {categoryNodes.map((catNode) => {
-                    const subDomains = getChildNodes(catNode.id).filter((s) => s.level === "subcategory");
-                    return (
-                      <div key={catNode.id} className="flex flex-col items-center" style={{ minWidth: 160, maxWidth: 220 }}>
-                        <div ref={(el) => setNodeRef(catNode.id, el)}>
-                          <CategoryNodeCard node={catNode} onToggle={() => toggleExpand(catNode.id)} />
-                        </div>
-
-                        {catNode.expanded && subDomains.length > 0 && (
-                          <>
-                            <div className="h-4" />
-                            <div className="flex flex-col items-center gap-2 w-full">
-                              {subDomains.map((subNode) => {
-                                const specialists = getChildNodes(subNode.id).filter((s) => s.level === "specialist");
-                                return (
-                                  <div key={subNode.id} className="flex flex-col items-center w-full">
-                                    <div ref={(el) => setNodeRef(subNode.id, el)} className="w-full">
-                                      <SubDomainNodeCard node={subNode} onToggle={() => toggleExpand(subNode.id)} specialistCount={specialists.length} />
-                                    </div>
-
-                                    {subNode.expanded && specialists.length > 0 && (
-                                      <>
-                                        <div className="h-3" />
-                                        <div className="flex flex-wrap justify-center gap-1.5 w-full">
-                                          {specialists.map((specNode) => (
-                                            <div key={specNode.id} ref={(el) => setNodeRef(specNode.id, el)}>
-                                              <SpecialistNodeCard node={specNode} />
-                                            </div>
-                                          ))}
-                                        </div>
-                                      </>
-                                    )}
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {!isRunning && conclusionEvent && (
-                  <div className="mt-8 max-w-3xl w-full rounded-md border border-purple-500/30 bg-purple-950/30 p-5" data-testid="analysis-conclusion">
-                    <p className="text-xs font-bold text-purple-400 uppercase tracking-wider mb-2">Final Swarm Recommendation</p>
-                    <p className="text-sm text-white/80 whitespace-pre-line leading-relaxed">{conclusionEvent.message}</p>
-                  </div>
                 )}
+                <path
+                  d={path}
+                  fill="none"
+                  stroke={`url(#grad-${gradId})`}
+                  strokeWidth={conn.active ? 2.5 : conn.concluded ? 1.5 : 1}
+                  className={conn.active ? "branch-active" : ""}
+                  strokeOpacity={conn.concluded ? 0.5 : conn.active ? 0.7 : 0.12}
+                />
+                {conn.active && (
+                  <path
+                    d={path}
+                    fill="none"
+                    stroke={conn.color2}
+                    strokeWidth="1.5"
+                    strokeDasharray="4 8"
+                    className="branch-flow"
+                    strokeOpacity="0.6"
+                  />
+                )}
+              </g>
+            );
+          })}
+        </svg>
+
+        <div className="relative p-6 lg:p-8" style={{ zIndex: 1 }}>
+          {bossNode && (
+            <div className="flex flex-col items-center">
+              <div ref={(el) => setNodeRef("boss", el)}>
+                <PyramidNode
+                  node={bossNode}
+                  isRunning={isRunning}
+                  size="lg"
+                />
               </div>
-            )}
 
-            {!bossNode && isRunning && (
-              <div className="flex flex-col items-center justify-center h-64 gap-3">
-                <Loader2 className="w-6 h-6 animate-spin text-purple-400" />
-                <p className="text-sm text-white/40">Initializing 100-agent swarm...</p>
+              <div className="h-8" />
+
+              <div className="flex justify-center gap-4 lg:gap-6 flex-wrap">
+                {categoryNodes.map((catNode) => {
+                  const subDomains = getChildNodes(catNode.id).filter((s) => s.level === "subcategory");
+                  const info = CATEGORY_INFO[catNode.id];
+                  return (
+                    <div key={catNode.id} className="flex flex-col items-center" style={{ minWidth: 140, maxWidth: 200 }}>
+                      <div ref={(el) => setNodeRef(catNode.id, el)}>
+                        <PyramidNode node={catNode} isRunning={isRunning} size="md" label={info?.icon} />
+                      </div>
+
+                      {subDomains.length > 0 && (
+                        <>
+                          <div className="h-5" />
+                          <div className="flex flex-col items-center gap-2 w-full">
+                            {subDomains.map((subNode) => {
+                              const specialists = getChildNodes(subNode.id).filter((s) => s.level === "specialist");
+                              return (
+                                <div key={subNode.id} className="flex flex-col items-center w-full">
+                                  <div ref={(el) => setNodeRef(subNode.id, el)} className="w-full">
+                                    <PyramidNode node={subNode} isRunning={isRunning} size="sm" count={specialists.length} />
+                                  </div>
+
+                                  {specialists.length > 0 && (
+                                    <>
+                                      <div className="h-2" />
+                                      <div className="flex flex-wrap justify-center gap-1 w-full">
+                                        {specialists.map((specNode) => (
+                                          <div key={specNode.id} ref={(el) => setNodeRef(specNode.id, el)}>
+                                            <PyramidNode node={specNode} isRunning={isRunning} size="xs" />
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
-            )}
-          </div>
-        </div>
+            </div>
+          )}
 
-        <div className="w-64 lg:w-72 border-l border-white/10 flex flex-col shrink-0 bg-black/40">
-          <div className="px-3 py-2 border-b border-white/10">
-            <p className="text-xs font-semibold text-white/40 uppercase tracking-wider">Live Feed</p>
-          </div>
-          <div ref={logRef} className="flex-1 overflow-y-auto p-2 flex flex-col gap-0.5" data-testid="analysis-log">
-            {events.map((event, i) => {
-              let color = "#888";
-              if (event.level === "boss") color = "#c084fc";
-              else if (event.level === "category") color = CATEGORY_COLORS[event.agentId] || "#888";
-              else if (event.level === "subcategory") color = SUB_CATEGORY_COLORS[event.agentId] || "#888";
-              else if (event.level === "specialist") color = getSpecialistColor(event.parentId || "");
-
-              const indent = event.level === "boss" ? "" : event.level === "category" ? "pl-1" : event.level === "subcategory" ? "pl-2" : "pl-3";
-
-              return (
-                <div key={i} className={`flex gap-1.5 items-start py-0.5 ${indent}`} data-testid={`event-${i}`}>
-                  <div className="w-1 h-1 rounded-full mt-1.5 shrink-0" style={{ backgroundColor: color }} />
-                  <div className="min-w-0 flex-1">
-                    <span className="text-[9px] font-bold uppercase tracking-wide" style={{ color }}>
-                      {event.agentName}
-                      {event.intensity !== undefined && <span className="ml-1 opacity-60">[{event.intensity}/10]</span>}
-                    </span>
-                    <p className={`text-[10px] leading-snug ${
-                      event.agentId === "boss" && event.type === "complete"
-                        ? "text-white/90 whitespace-pre-line mt-0.5"
-                        : event.type === "conclusion"
-                          ? "text-white/60"
-                          : "text-white/30"
-                    }`}>
-                      {event.message}
-                    </p>
-                  </div>
-                </div>
-              );
-            })}
-            {isRunning && (
-              <div className="flex items-center gap-2 py-1">
-                <Loader2 className="w-3 h-3 animate-spin text-purple-400" />
-                <span className="text-[10px] text-white/40">Processing...</span>
-              </div>
-            )}
-          </div>
-          {!isRunning && conclusionEvent && (
-            <div className="border-t border-white/10 p-2">
-              <p className="text-[10px] text-white/30 text-center">
-                <a href="https://github.com/agent-field/agentfield" target="_blank" rel="noopener noreferrer" className="text-purple-400/60 hover:text-purple-300">
-                  AgentField Swarm
-                </a>
-              </p>
+          {!bossNode && isRunning && (
+            <div className="flex flex-col items-center justify-center h-64 gap-3">
+              <Loader2 className="w-6 h-6 animate-spin text-purple-400" />
+              <p className="text-sm text-white/40">Initializing 100-agent swarm...</p>
             </div>
           )}
         </div>
       </div>
+
+      {showConclusion && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4" onClick={() => {}}>
+          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
+
+          <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
+            <div className="w-[500px] h-[500px] rounded-full celebrate-glow"
+              style={{ background: "radial-gradient(circle, rgba(168,85,247,0.3) 0%, rgba(139,92,246,0.1) 40%, transparent 70%)" }} />
+          </div>
+          <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
+            <div className="w-[300px] h-[300px] rounded-full celebrate-glow" style={{ animationDelay: "0.5s",
+              background: "radial-gradient(circle, rgba(96,165,250,0.25) 0%, transparent 60%)" }} />
+          </div>
+
+          {[...Array(12)].map((_, i) => (
+            <div
+              key={i}
+              className="absolute pointer-events-none particle"
+              style={{
+                left: `${20 + Math.random() * 60}%`,
+                top: `${40 + Math.random() * 30}%`,
+                animationDelay: `${i * 0.15}s`,
+                animationDuration: `${1.5 + Math.random()}s`,
+              }}
+            >
+              <Sparkles className="w-3 h-3" style={{ color: ["#a78bfa", "#f472b6", "#60a5fa", "#fbbf24", "#34d399"][i % 5] }} />
+            </div>
+          ))}
+
+          <div className="relative max-w-lg w-full conclusion-enter" data-testid="analysis-conclusion-popup">
+            <div className="rounded-lg border border-purple-500/30 overflow-hidden"
+              style={{ background: "linear-gradient(135deg, rgba(30,20,50,0.95), rgba(20,15,40,0.98))" }}>
+
+              <div className="p-1 text-center"
+                style={{ background: "linear-gradient(90deg, #a78bfa, #f472b6, #60a5fa, #fbbf24)" }}>
+              </div>
+
+              <div className="p-6 flex flex-col gap-5">
+                <div className="flex items-center justify-center gap-2">
+                  <Sparkles className="w-5 h-5 text-purple-400" />
+                  <h3 className="text-lg font-bold text-white">Swarm Analysis Complete</h3>
+                  <Sparkles className="w-5 h-5 text-purple-400" />
+                </div>
+
+                <div className="rounded-md bg-white/5 p-4 max-h-48 overflow-y-auto">
+                  <p className="text-sm text-white/80 whitespace-pre-line leading-relaxed">{conclusionText}</p>
+                </div>
+
+                <Button
+                  size="lg"
+                  onClick={handleInvestFromConclusion}
+                  className="w-full text-base relative overflow-visible"
+                  style={{ background: "linear-gradient(135deg, hsl(258 70% 60%), hsl(280 70% 50%))" }}
+                  data-testid="button-invest-from-analysis"
+                >
+                  <span className="flex items-center gap-2">
+                    Invest ${amount.toLocaleString()} Now
+                    <ArrowRight className="w-4 h-4" />
+                  </span>
+                </Button>
+
+                <button
+                  onClick={onClose}
+                  className="text-xs text-white/30 hover:text-white/60 transition-colors text-center"
+                  data-testid="button-dismiss-conclusion"
+                >
+                  Dismiss
+                </button>
+
+                <p className="text-[10px] text-white/20 text-center">
+                  Powered by <a href="https://github.com/agent-field/agentfield" target="_blank" rel="noopener noreferrer" className="text-purple-400/40 hover:text-purple-300">AgentField</a>
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
-function StatusDot({ status, color }: { status: string; color: string }) {
-  if (status === "active") {
+function PyramidNode({ node, isRunning, size, label, count }: {
+  node: TreeNode;
+  isRunning: boolean;
+  size: "lg" | "md" | "sm" | "xs";
+  label?: string;
+  count?: number;
+}) {
+  if (size === "xs") {
+    const shortName = node.name.split(" ").slice(-1)[0];
     return (
-      <div className="relative w-2 h-2 shrink-0">
-        <div className="absolute inset-0 rounded-full animate-ping opacity-40" style={{ backgroundColor: color }} />
-        <div className="absolute inset-0 rounded-full" style={{ backgroundColor: color }} />
+      <div
+        className="rounded px-1.5 py-0.5 transition-all duration-500"
+        style={{
+          background: node.status === "active" ? `${node.color}15` : "transparent",
+          boxShadow: node.status === "active" ? `0 0 8px ${node.color}20` : "none",
+        }}
+        data-testid={`node-${node.id}`}
+      >
+        <span className="text-[8px] font-medium transition-colors duration-300"
+          style={{ color: node.status === "active" ? node.color : node.status === "complete" || node.status === "concluded" ? `${node.color}90` : "rgba(255,255,255,0.25)" }}>
+          {shortName}
+        </span>
       </div>
     );
   }
-  if (status === "complete" || status === "concluded") {
-    return <div className="w-2 h-2 rounded-full shrink-0 bg-green-500" />;
-  }
-  return <div className="w-2 h-2 rounded-full shrink-0 bg-white/10" />;
-}
 
-function BossNodeCard({ node, isRunning }: { node: TreeNode; isRunning: boolean }) {
+  if (size === "sm") {
+    return (
+      <div
+        className="w-full rounded-md px-2.5 py-1.5 transition-all duration-500"
+        style={{
+          background: node.status === "active" ? `${node.color}12` : "transparent",
+          boxShadow: node.status === "active" ? `0 0 12px ${node.color}15` : "none",
+        }}
+        data-testid={`node-${node.id}`}
+      >
+        <div className="flex items-center gap-1.5">
+          <div className="w-1.5 h-1.5 rounded-full transition-colors duration-300 shrink-0"
+            style={{ backgroundColor: node.status === "active" ? node.color : node.status === "complete" || node.status === "concluded" ? "#4ade80" : "rgba(255,255,255,0.1)" }} />
+          <span className="text-[10px] font-medium text-white/70 flex-1 truncate">{node.name}</span>
+          {count !== undefined && count > 0 && (
+            <span className="text-[8px] text-white/25">{count}</span>
+          )}
+          {node.status === "active" && <Loader2 className="w-2 h-2 animate-spin shrink-0" style={{ color: node.color }} />}
+        </div>
+      </div>
+    );
+  }
+
+  if (size === "md") {
+    return (
+      <div
+        className="rounded-lg px-3 py-2 transition-all duration-500 text-center"
+        style={{
+          background: node.status === "active"
+            ? `linear-gradient(135deg, ${node.color}18, ${node.color}08)`
+            : node.status === "complete" || node.status === "concluded"
+              ? `${node.color}08`
+              : "transparent",
+          boxShadow: node.status === "active" ? `0 0 20px ${node.color}20` : "none",
+        }}
+        data-testid={`node-${node.id}`}
+      >
+        <div className="flex flex-col items-center gap-1">
+          <div className="w-8 h-8 rounded-md flex items-center justify-center text-[10px] font-bold transition-all duration-300"
+            style={{
+              backgroundColor: node.status === "active" ? `${node.color}30` : `${node.color}15`,
+              color: node.color,
+              boxShadow: node.status === "active" ? `0 0 12px ${node.color}30` : "none",
+            }}>
+            {label || "??"}
+          </div>
+          <span className="text-[11px] font-semibold text-white/80">{node.name}</span>
+          {node.status === "active" && <Loader2 className="w-2.5 h-2.5 animate-spin" style={{ color: node.color }} />}
+          {(node.status === "complete" || node.status === "concluded") && (
+            <div className="w-1.5 h-1.5 rounded-full bg-green-500" />
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
-      className="relative rounded-md border p-3 transition-all duration-300"
+      className="rounded-lg px-5 py-3 transition-all duration-500 text-center"
       style={{
-        borderColor: node.status === "complete" ? "#4ade80" : node.status === "active" ? node.color + "80" : "rgba(255,255,255,0.1)",
         background: node.status === "active"
           ? "linear-gradient(135deg, rgba(192,132,252,0.15), rgba(139,92,246,0.08))"
-          : "rgba(20,15,35,0.8)",
-        boxShadow: node.status === "active" ? `0 0 30px ${node.color}30` : "none",
-        minWidth: 240,
+          : node.status === "complete"
+            ? "linear-gradient(135deg, rgba(74,222,128,0.1), rgba(34,197,94,0.05))"
+            : "transparent",
+        boxShadow: node.status === "active" ? `0 0 40px ${node.color}20` : "none",
       }}
       data-testid="node-boss"
     >
-      {node.status === "active" && (
-        <div className="absolute -inset-px rounded-md node-glow" style={{ boxShadow: `0 0 24px ${node.color}` }} />
-      )}
-      <div className="relative flex items-center gap-3">
-        <div className="w-9 h-9 rounded-md flex items-center justify-center shrink-0"
-          style={{ background: `linear-gradient(135deg, ${node.color}, ${node.color}80)` }}>
-          <Brain className="w-4 h-4 text-white" />
+      <div className="flex flex-col items-center gap-2">
+        <div className="w-11 h-11 rounded-lg flex items-center justify-center transition-all duration-300"
+          style={{
+            background: `linear-gradient(135deg, ${node.color}, ${node.color}80)`,
+            boxShadow: node.status === "active" ? `0 0 20px ${node.color}40` : "none",
+          }}>
+          <Brain className="w-5 h-5 text-white" />
         </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <StatusDot status={node.status} color={node.color} />
-            <span className="text-xs font-bold text-white">{node.name}</span>
-            {isRunning && node.status === "active" && (
-              <Loader2 className="w-3 h-3 animate-spin text-purple-400" />
-            )}
-          </div>
-          <p className="text-[10px] text-white/40 mt-0.5 truncate max-w-[180px]">{node.lastMessage}</p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function CategoryNodeCard({ node, onToggle }: { node: TreeNode; onToggle: () => void }) {
-  const info = CATEGORY_INFO[node.id];
-  return (
-    <button
-      onClick={onToggle}
-      className="rounded-md border p-2.5 transition-all duration-300 cursor-pointer w-full text-left"
-      style={{
-        borderColor: node.status === "concluded" || node.status === "complete" ? "#4ade80" + "60" : node.status === "active" ? node.color + "40" : "rgba(255,255,255,0.06)",
-        background: node.status === "active"
-          ? `linear-gradient(135deg, ${node.color}18, ${node.color}08)`
-          : "rgba(20,15,35,0.7)",
-        boxShadow: node.status === "active" ? `0 0 16px ${node.color}20` : "none",
-      }}
-      data-testid={`node-${node.id}`}
-    >
-      <div className="flex items-center gap-2">
-        <div className="w-7 h-7 rounded-md flex items-center justify-center shrink-0 text-[10px] font-bold"
-          style={{ backgroundColor: node.color + "30", color: node.color }}>
-          {info?.icon || "??"}
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-1.5">
-            <StatusDot status={node.status} color={node.color} />
-            <span className="text-[11px] font-semibold text-white/90">{node.name}</span>
-            {node.status === "active" && <Loader2 className="w-2 h-2 animate-spin" style={{ color: node.color }} />}
-          </div>
-          <p className="text-[9px] text-white/30 mt-0.5 truncate">{node.lastMessage}</p>
-        </div>
-      </div>
-    </button>
-  );
-}
-
-function SubDomainNodeCard({ node, onToggle, specialistCount }: { node: TreeNode; onToggle: () => void; specialistCount: number }) {
-  return (
-    <button
-      onClick={onToggle}
-      className="w-full text-left rounded-md border p-2 transition-all duration-300 cursor-pointer"
-      style={{
-        borderColor: node.status === "concluded" || node.status === "complete" ? "#4ade80" + "40" : node.status === "active" ? node.color + "30" : "rgba(255,255,255,0.04)",
-        background: node.status === "active" ? `${node.color}0d` : "rgba(15,10,30,0.6)",
-      }}
-      data-testid={`node-${node.id}`}
-    >
-      <div className="flex items-center gap-1.5">
-        <div className="w-4 h-4 rounded flex items-center justify-center shrink-0"
-          style={{ backgroundColor: node.color + "20" }}>
-          <div className="w-1.5 h-1.5 rounded-sm" style={{ backgroundColor: node.color }} />
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-1">
-            <StatusDot status={node.status} color={node.color} />
-            <span className="text-[10px] font-semibold text-white/80">{node.name}</span>
-            {specialistCount > 0 && (
-              <span className="text-[8px] text-white/30 ml-auto">{specialistCount}</span>
-            )}
-            {node.status === "active" && <Loader2 className="w-2 h-2 animate-spin" style={{ color: node.color }} />}
-          </div>
-        </div>
-      </div>
-    </button>
-  );
-}
-
-function SpecialistNodeCard({ node }: { node: TreeNode }) {
-  return (
-    <div
-      className="rounded border px-1.5 py-1 transition-all duration-300"
-      style={{
-        borderColor: node.status === "complete" ? node.color + "40" : node.status === "active" ? node.color + "20" : "rgba(255,255,255,0.03)",
-        background: node.status === "active" ? `${node.color}0a` : "rgba(10,8,25,0.5)",
-      }}
-      data-testid={`node-${node.id}`}
-    >
-      <div className="flex items-center gap-1">
-        <StatusDot status={node.status} color={node.color} />
-        <span className="text-[8px] font-medium text-white/60 truncate max-w-[70px]" title={node.name}>
-          {node.name.split(" ").slice(-1)[0]}
-        </span>
-        {node.intensity !== undefined && (
-          <span className="text-[7px] font-bold" style={{ color: node.color }}>{node.intensity}</span>
+        <span className="text-sm font-bold text-white">{node.name}</span>
+        <p className="text-[10px] text-white/40 max-w-[200px] truncate">{node.lastMessage}</p>
+        {isRunning && node.status === "active" && (
+          <Loader2 className="w-3 h-3 animate-spin text-purple-400" />
+        )}
+        {node.status === "complete" && (
+          <div className="w-2 h-2 rounded-full bg-green-500" />
         )}
       </div>
     </div>
