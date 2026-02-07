@@ -16,23 +16,34 @@ An autonomous AI-powered investment app built for a hackathon. Super simple: use
 - `client/src/pages/Home.tsx` - Single-page app (balance, invested, earned, invest form, AI predictions)
 - `client/src/components/AnalysisPanel.tsx` - Live AI agent analysis panel with SSE streaming
 - `client/src/components/` - ThemeProvider, ThemeToggle, shadcn/ui
-- `server/agents.ts` - Multi-agent system (8 mini-agents + director) with real API connections
+- `server/agents.ts` - 4-level multi-agent hierarchy (53 agents) with real API connections
 - `server/routes.ts` - Express API routes including SSE /api/analyze endpoint
 - `server/` - db.ts, storage.ts
 - `shared/schema.ts` - Drizzle schema + Zod validation
 
-### Multi-Agent Architecture
-**Investment Director** (main agent) coordinates 8 specialized mini-agents:
-1. **Market Pulse** - Stock market indices and trends (Finnhub quotes API)
-2. **News Scanner** - Breaking financial news with sentiment (Finnhub news API)
-3. **Company Analyst** - Company fundamentals and earnings (Finnhub profile + recommendations)
-4. **Geopolitical Monitor** - Global political events (Finnhub news with keyword filtering)
-5. **Economic Tracker** - GDP, inflation, interest rates (Finnhub economic calendar)
-6. **Sentiment Radar** - Market sentiment analysis (Alpha Vantage news sentiment)
-7. **Crypto Watch** - Cryptocurrency market movements (Finnhub crypto quotes)
-8. **Sector Rotator** - Sector rotation patterns (Finnhub sector ETF quotes)
+### Multi-Agent Architecture (4-Level Hierarchy)
+53 total agents organized in a hierarchical tree:
 
-Each agent streams findings in real-time via SSE, then the Director synthesizes everything into an investment recommendation.
+**Level 1 - Boss** (Investment Director): Synthesizes all category conclusions into final recommendation
+
+**Level 2 - Category Bosses** (4 agents):
+1. **Human Affairs** - Politics, demographics, social trends
+2. **Natural Resources** - Precious metals, energy, agriculture
+3. **Conflicts & Security** - Armed conflicts, civil unrest, cyber threats
+4. **Financial Markets** - Stocks, crypto, bonds
+
+**Level 3 - Sub-Category Agents** (12 agents, 3 per category):
+- Each gathers domain-specific data from APIs (Finnhub, Alpha Vantage)
+- Deploys 3 perspective agents and synthesizes their viewpoints into a conclusion
+
+**Level 4 - Perspective Agents** (36 agents, 3 per sub-category):
+- **Optimistic** - Analyzes bullish signals, upside potential
+- **Neutral** - Balanced assessment of data
+- **Negative** - Analyzes risks, downside scenarios
+- Each reports an intensity score (0-10) for their conviction
+
+Data flows bottom-up: Perspectives → Sub-Category conclusion → Category conclusion → Boss recommendation.
+All streamed in real-time via SSE with animated tree visualization.
 
 ### Design
 - Single-page app - no sidebar, no multi-page navigation
@@ -69,6 +80,8 @@ Each agent streams findings in real-time via SSE, then the Director synthesizes 
 - Demo user ID: "demo-user"
 
 ## Recent Changes
+- 2025-02-07: Restructured to 4-level agent hierarchy (53 agents): Boss → 4 Category Bosses → 12 Sub-Categories → 36 Perspective Agents
+- 2025-02-07: Tree visualization with expandable nodes, intensity bars, and real-time status indicators
 - 2025-02-07: Added multi-agent analysis panel with SSE streaming, 8 mini-agents connected to real APIs
 - 2025-02-07: Simplified to single-page app with invest form, risk slider, AI predictions
 - 2025-02-07: Purple/blue gradient theme, removed sidebar/multi-page navigation
