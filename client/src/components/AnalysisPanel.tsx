@@ -7,47 +7,58 @@ interface AgentEvent {
   agentName: string;
   type: "thinking" | "finding" | "conclusion" | "complete";
   message: string;
-  level: "boss" | "category" | "subcategory" | "perspective";
+  level: "boss" | "category" | "subcategory" | "specialist";
   parentId?: string;
-  perspective?: "optimistic" | "neutral" | "negative";
+  perspective?: string;
   intensity?: number;
   data?: any;
 }
 
 const CATEGORY_COLORS: Record<string, string> = {
-  "cat-human": "#f472b6",
-  "cat-resources": "#fbbf24",
-  "cat-conflicts": "#fb7185",
-  "cat-financial": "#60a5fa",
+  "cat-sectors": "#a78bfa",
+  "cat-regional": "#f472b6",
+  "cat-strategies": "#fb923c",
+  "cat-commodities": "#fbbf24",
+  "cat-crypto": "#60a5fa",
 };
 
 const CATEGORY_INFO: Record<string, { name: string; icon: string }> = {
-  "cat-human": { name: "Human Affairs", icon: "HA" },
-  "cat-resources": { name: "Natural Resources", icon: "NR" },
-  "cat-conflicts": { name: "Conflicts & Security", icon: "CS" },
-  "cat-financial": { name: "Financial Markets", icon: "FM" },
+  "cat-sectors": { name: "Sector Intelligence", icon: "SI" },
+  "cat-regional": { name: "Regional Analysis", icon: "RA" },
+  "cat-strategies": { name: "Trading Strategies", icon: "TS" },
+  "cat-commodities": { name: "Commodity Markets", icon: "CM" },
+  "cat-crypto": { name: "Crypto Markets", icon: "CR" },
 };
 
 const SUB_CATEGORY_COLORS: Record<string, string> = {
-  "sub-politics": "#e879f9",
-  "sub-demographics": "#c084fc",
-  "sub-social": "#f0abfc",
-  "sub-metals": "#facc15",
-  "sub-energy": "#fb923c",
-  "sub-agriculture": "#a3e635",
-  "sub-armed": "#f87171",
-  "sub-unrest": "#fb7185",
-  "sub-cyber": "#38bdf8",
-  "sub-stocks": "#60a5fa",
-  "sub-crypto": "#818cf8",
-  "sub-bonds": "#22d3ee",
+  "sub-tech": "#818cf8", "sub-health": "#34d399", "sub-energy": "#fb923c",
+  "sub-financials": "#60a5fa", "sub-consumer": "#f0abfc", "sub-industrials": "#94a3b8",
+  "sub-materials": "#a3e635", "sub-realestate": "#fbbf24", "sub-telecom": "#38bdf8",
+  "sub-utilities": "#22d3ee",
+  "sub-northam": "#f472b6", "sub-europe": "#e879f9", "sub-latam": "#fb7185",
+  "sub-mideast": "#facc15", "sub-africa": "#c084fc",
+  "sub-momentum": "#fb923c", "sub-meanrev": "#f97316", "sub-arb": "#f59e0b",
+  "sub-event": "#d97706", "sub-hft": "#ea580c", "sub-macro": "#b45309",
+  "sub-growth": "#65a30d", "sub-value": "#84cc16",
+  "sub-gold": "#eab308", "sub-silver": "#94a3b8", "sub-crudeoil": "#78716c",
+  "sub-natgas": "#06b6d4", "sub-copper": "#f97316", "sub-lithium": "#10b981",
+  "sub-coffee": "#92400e", "sub-wheat": "#d97706",
+  "sub-defi": "#818cf8", "sub-layer1": "#60a5fa", "sub-nfts": "#c084fc",
+  "sub-dex": "#a78bfa", "sub-gamefi": "#e879f9", "sub-privacy": "#6366f1",
+  "sub-stable": "#38bdf8",
 };
 
-const PERSPECTIVE_COLORS: Record<string, string> = {
-  optimistic: "#4ade80",
-  neutral: "#94a3b8",
-  negative: "#f87171",
-};
+function getColorForId(id: string): string {
+  if (id === "boss") return "#c084fc";
+  if (CATEGORY_COLORS[id]) return CATEGORY_COLORS[id];
+  if (SUB_CATEGORY_COLORS[id]) return SUB_CATEGORY_COLORS[id];
+  return "#94a3b8";
+}
+
+function getSpecialistColor(parentId: string): string {
+  const parentColor = SUB_CATEGORY_COLORS[parentId];
+  return parentColor || "#94a3b8";
+}
 
 interface Props {
   amount: number;
@@ -58,9 +69,8 @@ interface Props {
 interface TreeNode {
   id: string;
   name: string;
-  level: "boss" | "category" | "subcategory" | "perspective";
+  level: "boss" | "category" | "subcategory" | "specialist";
   parentId?: string;
-  perspective?: "optimistic" | "neutral" | "negative";
   color: string;
   status: "idle" | "active" | "concluded" | "complete";
   lastMessage: string;
@@ -86,7 +96,6 @@ export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
   const [connCoords, setConnCoords] = useState<Map<string, { x1: number; y1: number; x2: number; y2: number }>>(new Map());
   const logRef = useRef<HTMLDivElement>(null);
   const treeRef = useRef<HTMLDivElement>(null);
-  const svgRef = useRef<SVGSVGElement>(null);
   const nodeRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const rafRef = useRef<number>(0);
 
@@ -117,19 +126,18 @@ export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
             let color = "#c084fc";
             if (event.level === "category") color = CATEGORY_COLORS[event.agentId] || "#c084fc";
             else if (event.level === "subcategory") color = SUB_CATEGORY_COLORS[event.agentId] || "#94a3b8";
-            else if (event.level === "perspective") color = PERSPECTIVE_COLORS[event.perspective || "neutral"];
+            else if (event.level === "specialist") color = getSpecialistColor(event.parentId || "");
 
             next.set(event.agentId, {
               id: event.agentId,
               name: event.agentName,
               level: event.level,
               parentId: event.parentId,
-              perspective: event.perspective,
               color,
               status: event.type === "thinking" ? "active" : event.type === "complete" ? "complete" : "active",
               lastMessage: event.message,
               intensity: event.intensity,
-              expanded: true,
+              expanded: event.level === "boss" || event.level === "category",
             });
           }
 
@@ -137,14 +145,6 @@ export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
         });
 
         if (event.parentId) {
-          const getColorForId = (id: string, level?: string, perspective?: string) => {
-            if (id === "boss") return "#c084fc";
-            if (CATEGORY_COLORS[id]) return CATEGORY_COLORS[id];
-            if (SUB_CATEGORY_COLORS[id]) return SUB_CATEGORY_COLORS[id];
-            if (level === "perspective") return PERSPECTIVE_COLORS[perspective || "neutral"];
-            return "#c084fc";
-          };
-
           setConnections((prev) => {
             const connId = `${event.parentId}->${event.agentId}`;
             const isActive = event.type === "thinking" || event.type === "finding";
@@ -156,7 +156,10 @@ export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
               );
             }
             const color1 = getColorForId(event.parentId!);
-            const color2 = getColorForId(event.agentId, event.level, event.perspective);
+            let color2 = "#94a3b8";
+            if (event.level === "category") color2 = CATEGORY_COLORS[event.agentId] || "#c084fc";
+            else if (event.level === "subcategory") color2 = SUB_CATEGORY_COLORS[event.agentId] || "#94a3b8";
+            else if (event.level === "specialist") color2 = getSpecialistColor(event.parentId!);
 
             return [
               ...prev,
@@ -236,6 +239,15 @@ export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
     else nodeRefs.current.delete(id);
   }, []);
 
+  const toggleExpand = useCallback((id: string) => {
+    setNodes((prev) => {
+      const next = new Map(prev);
+      const node = next.get(id);
+      if (node) node.expanded = !node.expanded;
+      return next;
+    });
+  }, []);
+
   const bossNode = nodes.get("boss");
   const categoryNodes = Array.from(nodes.values()).filter((n) => n.level === "category");
   const conclusionEvent = events.find((e) => e.agentId === "boss" && e.type === "complete");
@@ -268,9 +280,9 @@ export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
             <Brain className="w-4 h-4 text-white" />
           </div>
           <div>
-            <h2 className="font-semibold text-sm text-white" data-testid="text-analysis-title">AI Agent Hierarchy</h2>
+            <h2 className="font-semibold text-sm text-white" data-testid="text-analysis-title">100-Agent Financial Swarm</h2>
             <p className="text-xs text-white/50">
-              {isRunning ? "53 agents analyzing..." : "Analysis complete"}
+              {isRunning ? "100 specialist agents analyzing..." : "Swarm analysis complete"}
               {" "}&middot; ${amount.toLocaleString()} at risk {riskLevel}/10
             </p>
           </div>
@@ -289,19 +301,18 @@ export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
       <div className="flex flex-1 overflow-hidden min-h-0">
         <div ref={treeRef} className="flex-1 overflow-auto relative" data-testid="analysis-tree">
           <svg
-            ref={svgRef}
             className="absolute inset-0 w-full h-full pointer-events-none"
             style={{ minWidth: "100%", minHeight: "100%", zIndex: 0 }}
           >
             <defs>
               {connections.map((conn) => (
-                <linearGradient key={`grad-${conn.id}`} id={`grad-${conn.id}`} x1="0%" y1="0%" x2="0%" y2="100%">
+                <linearGradient key={`grad-${conn.id}`} id={`grad-${conn.id.replace(/[^a-zA-Z0-9]/g, "_")}`} x1="0%" y1="0%" x2="0%" y2="100%">
                   <stop offset="0%" stopColor={conn.color1} stopOpacity={conn.concluded ? 0.7 : 0.5} />
                   <stop offset="100%" stopColor={conn.color2} stopOpacity={conn.concluded ? 0.7 : 0.5} />
                 </linearGradient>
               ))}
               {connections.filter(c => c.active).map((conn) => (
-                <linearGradient key={`glow-${conn.id}`} id={`glow-${conn.id}`} x1="0%" y1="0%" x2="0%" y2="100%">
+                <linearGradient key={`glow-${conn.id}`} id={`glow-${conn.id.replace(/[^a-zA-Z0-9]/g, "_")}`} x1="0%" y1="0%" x2="0%" y2="100%">
                   <stop offset="0%" stopColor={conn.color1} stopOpacity={0.9} />
                   <stop offset="50%" stopColor="#ffffff" stopOpacity={0.6} />
                   <stop offset="100%" stopColor={conn.color2} stopOpacity={0.9} />
@@ -314,6 +325,8 @@ export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
               const { x1, y1, x2, y2 } = coords;
               const midY = (y1 + y2) / 2;
               const path = `M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`;
+              const gradId = conn.id.replace(/[^a-zA-Z0-9]/g, "_");
+              const glowId = `glow-${gradId}`;
 
               return (
                 <g key={conn.id}>
@@ -321,33 +334,33 @@ export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
                     <path
                       d={path}
                       fill="none"
-                      stroke={`url(#glow-${conn.id})`}
-                      strokeWidth="6"
+                      stroke={`url(#${glowId})`}
+                      strokeWidth="5"
                       className="conn-active"
-                      style={{ filter: `drop-shadow(0 0 6px ${conn.color2})` }}
+                      style={{ filter: `drop-shadow(0 0 4px ${conn.color2})` }}
                     />
                   )}
                   <path
                     d={path}
                     fill="none"
-                    stroke={`url(#grad-${conn.id})`}
-                    strokeWidth={conn.concluded ? 2 : conn.active ? 2 : 1.5}
-                    strokeOpacity={conn.concluded ? 0.6 : conn.active ? 0.8 : 0.2}
+                    stroke={`url(#${gradId})`}
+                    strokeWidth={conn.concluded ? 1.5 : conn.active ? 1.5 : 1}
+                    strokeOpacity={conn.concluded ? 0.5 : conn.active ? 0.7 : 0.15}
                   />
                   {conn.active && (
                     <path
                       d={path}
                       fill="none"
                       stroke="#ffffff"
-                      strokeWidth="1.5"
-                      strokeDasharray="4 16"
+                      strokeWidth="1"
+                      strokeDasharray="3 12"
                       className="conn-dash"
-                      strokeOpacity="0.6"
+                      strokeOpacity="0.5"
                     />
                   )}
                   {conn.concluded && (
-                    <circle r="3" fill={conn.color2} opacity="0.8">
-                      <animateMotion dur="2s" repeatCount="indefinite" path={path} />
+                    <circle r="2" fill={conn.color2} opacity="0.7">
+                      <animateMotion dur="2.5s" repeatCount="indefinite" path={path} />
                     </circle>
                   )}
                 </g>
@@ -355,43 +368,43 @@ export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
             })}
           </svg>
 
-          <div className="relative p-6 lg:p-8" style={{ zIndex: 1 }}>
+          <div className="relative p-4 lg:p-6" style={{ zIndex: 1 }}>
             {bossNode && (
               <div className="flex flex-col items-center">
                 <div ref={(el) => setNodeRef("boss", el)}>
                   <BossNodeCard node={bossNode} isRunning={isRunning} />
                 </div>
 
-                <div className="h-8" />
+                <div className="h-6" />
 
-                <div className="flex justify-center gap-4 lg:gap-6 flex-wrap">
+                <div className="flex justify-center gap-3 lg:gap-4 flex-wrap">
                   {categoryNodes.map((catNode) => {
-                    const subCats = getChildNodes(catNode.id).filter((s) => s.level === "subcategory");
+                    const subDomains = getChildNodes(catNode.id).filter((s) => s.level === "subcategory");
                     return (
-                      <div key={catNode.id} className="flex flex-col items-center" style={{ minWidth: 180, maxWidth: 240 }}>
+                      <div key={catNode.id} className="flex flex-col items-center" style={{ minWidth: 160, maxWidth: 220 }}>
                         <div ref={(el) => setNodeRef(catNode.id, el)}>
-                          <CategoryNodeCard node={catNode} />
+                          <CategoryNodeCard node={catNode} onToggle={() => toggleExpand(catNode.id)} />
                         </div>
 
-                        {subCats.length > 0 && (
+                        {catNode.expanded && subDomains.length > 0 && (
                           <>
-                            <div className="h-6" />
-                            <div className="flex flex-col items-center gap-3 w-full">
-                              {subCats.map((subNode) => {
-                                const perspectives = getChildNodes(subNode.id).filter((p) => p.level === "perspective");
+                            <div className="h-4" />
+                            <div className="flex flex-col items-center gap-2 w-full">
+                              {subDomains.map((subNode) => {
+                                const specialists = getChildNodes(subNode.id).filter((s) => s.level === "specialist");
                                 return (
                                   <div key={subNode.id} className="flex flex-col items-center w-full">
                                     <div ref={(el) => setNodeRef(subNode.id, el)} className="w-full">
-                                      <SubCategoryNodeCard node={subNode} />
+                                      <SubDomainNodeCard node={subNode} onToggle={() => toggleExpand(subNode.id)} specialistCount={specialists.length} />
                                     </div>
 
-                                    {perspectives.length > 0 && (
+                                    {subNode.expanded && specialists.length > 0 && (
                                       <>
-                                        <div className="h-4" />
-                                        <div className="flex justify-center gap-2 w-full">
-                                          {perspectives.map((perspNode) => (
-                                            <div key={perspNode.id} ref={(el) => setNodeRef(perspNode.id, el)} className="flex-1" style={{ minWidth: 50, maxWidth: 80 }}>
-                                              <PerspectiveNodeCard node={perspNode} />
+                                        <div className="h-3" />
+                                        <div className="flex flex-wrap justify-center gap-1.5 w-full">
+                                          {specialists.map((specNode) => (
+                                            <div key={specNode.id} ref={(el) => setNodeRef(specNode.id, el)}>
+                                              <SpecialistNodeCard node={specNode} />
                                             </div>
                                           ))}
                                         </div>
@@ -409,8 +422,8 @@ export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
                 </div>
 
                 {!isRunning && conclusionEvent && (
-                  <div className="mt-8 max-w-2xl w-full rounded-md border border-purple-500/30 bg-purple-950/30 p-5" data-testid="analysis-conclusion">
-                    <p className="text-xs font-bold text-purple-400 uppercase tracking-wider mb-2">Final Recommendation</p>
+                  <div className="mt-8 max-w-3xl w-full rounded-md border border-purple-500/30 bg-purple-950/30 p-5" data-testid="analysis-conclusion">
+                    <p className="text-xs font-bold text-purple-400 uppercase tracking-wider mb-2">Final Swarm Recommendation</p>
                     <p className="text-sm text-white/80 whitespace-pre-line leading-relaxed">{conclusionEvent.message}</p>
                   </div>
                 )}
@@ -420,41 +433,40 @@ export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
             {!bossNode && isRunning && (
               <div className="flex flex-col items-center justify-center h-64 gap-3">
                 <Loader2 className="w-6 h-6 animate-spin text-purple-400" />
-                <p className="text-sm text-white/40">Initializing agent hierarchy...</p>
+                <p className="text-sm text-white/40">Initializing 100-agent swarm...</p>
               </div>
             )}
           </div>
         </div>
 
-        <div className="w-72 lg:w-80 border-l border-white/10 flex flex-col shrink-0 bg-black/40">
+        <div className="w-64 lg:w-72 border-l border-white/10 flex flex-col shrink-0 bg-black/40">
           <div className="px-3 py-2 border-b border-white/10">
             <p className="text-xs font-semibold text-white/40 uppercase tracking-wider">Live Feed</p>
           </div>
-          <div ref={logRef} className="flex-1 overflow-y-auto p-3 flex flex-col gap-0.5" data-testid="analysis-log">
+          <div ref={logRef} className="flex-1 overflow-y-auto p-2 flex flex-col gap-0.5" data-testid="analysis-log">
             {events.map((event, i) => {
               let color = "#888";
               if (event.level === "boss") color = "#c084fc";
               else if (event.level === "category") color = CATEGORY_COLORS[event.agentId] || "#888";
               else if (event.level === "subcategory") color = SUB_CATEGORY_COLORS[event.agentId] || "#888";
-              else if (event.level === "perspective") color = PERSPECTIVE_COLORS[event.perspective || "neutral"];
+              else if (event.level === "specialist") color = getSpecialistColor(event.parentId || "");
 
-              const indent = event.level === "boss" ? "" : event.level === "category" ? "pl-2" : event.level === "subcategory" ? "pl-4" : "pl-6";
+              const indent = event.level === "boss" ? "" : event.level === "category" ? "pl-1" : event.level === "subcategory" ? "pl-2" : "pl-3";
 
               return (
-                <div key={i} className={`flex gap-2 items-start py-0.5 ${indent}`} data-testid={`event-${i}`}>
-                  <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ backgroundColor: color }} />
+                <div key={i} className={`flex gap-1.5 items-start py-0.5 ${indent}`} data-testid={`event-${i}`}>
+                  <div className="w-1 h-1 rounded-full mt-1.5 shrink-0" style={{ backgroundColor: color }} />
                   <div className="min-w-0 flex-1">
-                    <span className="text-[10px] font-bold uppercase tracking-wide" style={{ color }}>
+                    <span className="text-[9px] font-bold uppercase tracking-wide" style={{ color }}>
                       {event.agentName}
-                      {event.perspective && <span className="ml-1 opacity-60">({event.perspective})</span>}
                       {event.intensity !== undefined && <span className="ml-1 opacity-60">[{event.intensity}/10]</span>}
                     </span>
-                    <p className={`text-[11px] leading-snug ${
+                    <p className={`text-[10px] leading-snug ${
                       event.agentId === "boss" && event.type === "complete"
                         ? "text-white/90 whitespace-pre-line mt-0.5"
                         : event.type === "conclusion"
-                          ? "text-white/70"
-                          : "text-white/40"
+                          ? "text-white/60"
+                          : "text-white/30"
                     }`}>
                       {event.message}
                     </p>
@@ -465,15 +477,15 @@ export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
             {isRunning && (
               <div className="flex items-center gap-2 py-1">
                 <Loader2 className="w-3 h-3 animate-spin text-purple-400" />
-                <span className="text-[11px] text-white/40">Processing...</span>
+                <span className="text-[10px] text-white/40">Processing...</span>
               </div>
             )}
           </div>
           {!isRunning && conclusionEvent && (
-            <div className="border-t border-white/10 p-3">
+            <div className="border-t border-white/10 p-2">
               <p className="text-[10px] text-white/30 text-center">
                 <a href="https://github.com/agent-field/agentfield" target="_blank" rel="noopener noreferrer" className="text-purple-400/60 hover:text-purple-300">
-                  AgentField Architecture
+                  AgentField Swarm
                 </a>
               </p>
             </div>
@@ -484,46 +496,32 @@ export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
   );
 }
 
-function StatusIndicator({ status, color }: { status: string; color: string }) {
+function StatusDot({ status, color }: { status: string; color: string }) {
   if (status === "active") {
     return (
-      <div className="relative w-2.5 h-2.5 shrink-0">
+      <div className="relative w-2 h-2 shrink-0">
         <div className="absolute inset-0 rounded-full animate-ping opacity-40" style={{ backgroundColor: color }} />
         <div className="absolute inset-0 rounded-full" style={{ backgroundColor: color }} />
       </div>
     );
   }
   if (status === "complete" || status === "concluded") {
-    return <div className="w-2.5 h-2.5 rounded-full shrink-0 bg-green-500" />;
+    return <div className="w-2 h-2 rounded-full shrink-0 bg-green-500" />;
   }
-  return <div className="w-2.5 h-2.5 rounded-full shrink-0 bg-white/10" />;
-}
-
-function IntensityBar({ intensity, color }: { intensity: number; color: string }) {
-  return (
-    <div className="flex items-center gap-1">
-      <div className="w-12 h-1.5 rounded-full bg-white/10 overflow-hidden">
-        <div
-          className="h-full rounded-full transition-all duration-500"
-          style={{ width: `${(intensity / 10) * 100}%`, backgroundColor: color }}
-        />
-      </div>
-      <span className="text-[8px] text-white/40">{intensity}/10</span>
-    </div>
-  );
+  return <div className="w-2 h-2 rounded-full shrink-0 bg-white/10" />;
 }
 
 function BossNodeCard({ node, isRunning }: { node: TreeNode; isRunning: boolean }) {
   return (
     <div
-      className="relative rounded-md border p-4 transition-all duration-300"
+      className="relative rounded-md border p-3 transition-all duration-300"
       style={{
         borderColor: node.status === "complete" ? "#4ade80" : node.status === "active" ? node.color + "80" : "rgba(255,255,255,0.1)",
         background: node.status === "active"
           ? "linear-gradient(135deg, rgba(192,132,252,0.15), rgba(139,92,246,0.08))"
           : "rgba(20,15,35,0.8)",
         boxShadow: node.status === "active" ? `0 0 30px ${node.color}30` : "none",
-        minWidth: 260,
+        minWidth: 240,
       }}
       data-testid="node-boss"
     >
@@ -531,113 +529,107 @@ function BossNodeCard({ node, isRunning }: { node: TreeNode; isRunning: boolean 
         <div className="absolute -inset-px rounded-md node-glow" style={{ boxShadow: `0 0 24px ${node.color}` }} />
       )}
       <div className="relative flex items-center gap-3">
-        <div className="w-10 h-10 rounded-md flex items-center justify-center shrink-0"
+        <div className="w-9 h-9 rounded-md flex items-center justify-center shrink-0"
           style={{ background: `linear-gradient(135deg, ${node.color}, ${node.color}80)` }}>
-          <Brain className="w-5 h-5 text-white" />
+          <Brain className="w-4 h-4 text-white" />
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            <StatusIndicator status={node.status} color={node.color} />
-            <span className="text-sm font-bold text-white">{node.name}</span>
+            <StatusDot status={node.status} color={node.color} />
+            <span className="text-xs font-bold text-white">{node.name}</span>
             {isRunning && node.status === "active" && (
               <Loader2 className="w-3 h-3 animate-spin text-purple-400" />
             )}
           </div>
-          <p className="text-xs text-white/40 mt-0.5 truncate max-w-[200px]">{node.lastMessage}</p>
+          <p className="text-[10px] text-white/40 mt-0.5 truncate max-w-[180px]">{node.lastMessage}</p>
         </div>
       </div>
     </div>
   );
 }
 
-function CategoryNodeCard({ node }: { node: TreeNode }) {
+function CategoryNodeCard({ node, onToggle }: { node: TreeNode; onToggle: () => void }) {
   const info = CATEGORY_INFO[node.id];
   return (
-    <div
-      className="rounded-md border p-3 transition-all duration-300"
+    <button
+      onClick={onToggle}
+      className="rounded-md border p-2.5 transition-all duration-300 cursor-pointer w-full text-left"
       style={{
         borderColor: node.status === "concluded" || node.status === "complete" ? "#4ade80" + "60" : node.status === "active" ? node.color + "40" : "rgba(255,255,255,0.06)",
         background: node.status === "active"
           ? `linear-gradient(135deg, ${node.color}18, ${node.color}08)`
           : "rgba(20,15,35,0.7)",
-        boxShadow: node.status === "active" ? `0 0 20px ${node.color}20` : "none",
-        minWidth: 160,
-      }}
-      data-testid={`node-${node.id}`}
-    >
-      <div className="flex items-center gap-2.5">
-        <div className="w-8 h-8 rounded-md flex items-center justify-center shrink-0 text-xs font-bold"
-          style={{ backgroundColor: node.color + "30", color: node.color }}>
-          {info?.icon || "??"}
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <StatusIndicator status={node.status} color={node.color} />
-            <span className="text-xs font-semibold text-white/90">{node.name}</span>
-            {node.status === "active" && <Loader2 className="w-2.5 h-2.5 animate-spin" style={{ color: node.color }} />}
-          </div>
-          <p className="text-[10px] text-white/30 mt-0.5 truncate">{node.lastMessage}</p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function SubCategoryNodeCard({ node }: { node: TreeNode }) {
-  return (
-    <div
-      className="w-full rounded-md border p-2.5 transition-all duration-300"
-      style={{
-        borderColor: node.status === "concluded" || node.status === "complete" ? "#4ade80" + "40" : node.status === "active" ? node.color + "30" : "rgba(255,255,255,0.04)",
-        background: node.status === "active" ? `${node.color}0d` : "rgba(15,10,30,0.6)",
-        boxShadow: node.status === "active" ? `0 0 12px ${node.color}15` : "none",
+        boxShadow: node.status === "active" ? `0 0 16px ${node.color}20` : "none",
       }}
       data-testid={`node-${node.id}`}
     >
       <div className="flex items-center gap-2">
-        <div className="w-5 h-5 rounded flex items-center justify-center shrink-0"
-          style={{ backgroundColor: node.color + "20" }}>
-          <div className="w-2 h-2 rounded-sm" style={{ backgroundColor: node.color }} />
+        <div className="w-7 h-7 rounded-md flex items-center justify-center shrink-0 text-[10px] font-bold"
+          style={{ backgroundColor: node.color + "30", color: node.color }}>
+          {info?.icon || "??"}
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5">
-            <StatusIndicator status={node.status} color={node.color} />
-            <span className="text-[11px] font-semibold text-white/80">{node.name}</span>
+            <StatusDot status={node.status} color={node.color} />
+            <span className="text-[11px] font-semibold text-white/90">{node.name}</span>
             {node.status === "active" && <Loader2 className="w-2 h-2 animate-spin" style={{ color: node.color }} />}
           </div>
-          {node.status === "concluded" && (
-            <p className="text-[9px] text-white/40 mt-0.5 line-clamp-1">{node.lastMessage}</p>
-          )}
+          <p className="text-[9px] text-white/30 mt-0.5 truncate">{node.lastMessage}</p>
         </div>
       </div>
-    </div>
+    </button>
   );
 }
 
-function PerspectiveNodeCard({ node }: { node: TreeNode }) {
-  const perspLabel = node.perspective === "optimistic" ? "Bull" : node.perspective === "negative" ? "Bear" : "Mid";
-  const perspIcon = node.perspective === "optimistic" ? "\u25B2" : node.perspective === "negative" ? "\u25BC" : "\u25C6";
-
+function SubDomainNodeCard({ node, onToggle, specialistCount }: { node: TreeNode; onToggle: () => void; specialistCount: number }) {
   return (
-    <div
-      className="rounded border p-1.5 transition-all duration-300 text-center"
+    <button
+      onClick={onToggle}
+      className="w-full text-left rounded-md border p-2 transition-all duration-300 cursor-pointer"
       style={{
-        borderColor: node.status === "complete" ? node.color + "40" : node.status === "active" ? node.color + "20" : "rgba(255,255,255,0.03)",
-        background: node.status === "active" ? `${node.color}0a` : "rgba(10,8,25,0.5)",
-        boxShadow: node.status === "active" ? `0 0 8px ${node.color}15` : "none",
+        borderColor: node.status === "concluded" || node.status === "complete" ? "#4ade80" + "40" : node.status === "active" ? node.color + "30" : "rgba(255,255,255,0.04)",
+        background: node.status === "active" ? `${node.color}0d` : "rgba(15,10,30,0.6)",
       }}
       data-testid={`node-${node.id}`}
     >
-      <div className="flex flex-col items-center gap-0.5">
-        <span className="text-[9px]" style={{ color: node.color }}>{perspIcon}</span>
-        <div className="flex items-center gap-1">
-          <StatusIndicator status={node.status} color={node.color} />
-          <span className="text-[9px] font-semibold" style={{ color: node.color }}>{perspLabel}</span>
+      <div className="flex items-center gap-1.5">
+        <div className="w-4 h-4 rounded flex items-center justify-center shrink-0"
+          style={{ backgroundColor: node.color + "20" }}>
+          <div className="w-1.5 h-1.5 rounded-sm" style={{ backgroundColor: node.color }} />
         </div>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-1">
+            <StatusDot status={node.status} color={node.color} />
+            <span className="text-[10px] font-semibold text-white/80">{node.name}</span>
+            {specialistCount > 0 && (
+              <span className="text-[8px] text-white/30 ml-auto">{specialistCount}</span>
+            )}
+            {node.status === "active" && <Loader2 className="w-2 h-2 animate-spin" style={{ color: node.color }} />}
+          </div>
+        </div>
+      </div>
+    </button>
+  );
+}
+
+function SpecialistNodeCard({ node }: { node: TreeNode }) {
+  return (
+    <div
+      className="rounded border px-1.5 py-1 transition-all duration-300"
+      style={{
+        borderColor: node.status === "complete" ? node.color + "40" : node.status === "active" ? node.color + "20" : "rgba(255,255,255,0.03)",
+        background: node.status === "active" ? `${node.color}0a` : "rgba(10,8,25,0.5)",
+      }}
+      data-testid={`node-${node.id}`}
+    >
+      <div className="flex items-center gap-1">
+        <StatusDot status={node.status} color={node.color} />
+        <span className="text-[8px] font-medium text-white/60 truncate max-w-[70px]" title={node.name}>
+          {node.name.split(" ").slice(-1)[0]}
+        </span>
         {node.intensity !== undefined && (
-          <IntensityBar intensity={node.intensity} color={node.color} />
+          <span className="text-[7px] font-bold" style={{ color: node.color }}>{node.intensity}</span>
         )}
-        {node.status === "active" && <Loader2 className="w-2 h-2 animate-spin" style={{ color: node.color }} />}
       </div>
     </div>
   );

@@ -5,9 +5,9 @@ interface AgentEvent {
   agentName: string;
   type: "thinking" | "finding" | "conclusion" | "complete";
   message: string;
-  level: "boss" | "category" | "subcategory" | "perspective";
+  level: "boss" | "category" | "subcategory" | "specialist";
   parentId?: string;
-  perspective?: "optimistic" | "neutral" | "negative";
+  perspective?: string;
   intensity?: number;
   data?: any;
 }
@@ -33,106 +33,85 @@ async function fetchJSON(url: string) {
 const FINNHUB_KEY = process.env.FINNHUB_API_KEY || "";
 const ALPHA_KEY = process.env.ALPHA_VANTAGE_API_KEY || "";
 
-interface PerspectiveResult {
-  perspective: "optimistic" | "neutral" | "negative";
+interface SpecialistResult {
+  id: string;
+  name: string;
   intensity: number;
   summary: string;
 }
 
-interface SubCategoryResult {
+interface SubDomainResult {
   id: string;
   name: string;
   conclusion: string;
-  perspectives: PerspectiveResult[];
+  specialists: SpecialistResult[];
   overallSentiment: number;
 }
 
-interface CategoryResult {
+interface DomainResult {
   id: string;
   name: string;
   conclusion: string;
-  subCategories: SubCategoryResult[];
+  subDomains: SubDomainResult[];
   overallSentiment: number;
 }
 
-// === PERSPECTIVE AGENT RUNNER ===
-async function runPerspective(
+async function runSpecialist(
   res: Response,
-  perspectiveType: "optimistic" | "neutral" | "negative",
-  subCategoryId: string,
   agentId: string,
   agentName: string,
+  subDomainId: string,
   topic: string,
   dataPoints: string[],
-): Promise<PerspectiveResult> {
+): Promise<SpecialistResult> {
   sendEvent(res, {
-    agentId, agentName, type: "thinking", level: "perspective",
-    message: `Analyzing ${topic} from ${perspectiveType} viewpoint...`,
-    parentId: subCategoryId, perspective: perspectiveType,
-  });
-  await delay(300 + Math.random() * 400);
-
-  let intensity: number;
-  let summary: string;
-  const relevantData = dataPoints.length > 0 ? dataPoints[Math.floor(Math.random() * dataPoints.length)] : topic;
-
-  if (perspectiveType === "optimistic") {
-    intensity = 5 + Math.floor(Math.random() * 5);
-    const optimisticFrames = [
-      `Strong upside potential in ${topic}. ${relevantData} signals growth opportunity.`,
-      `Favorable conditions developing for ${topic}. Market fundamentals align with bullish trajectory.`,
-      `Historical patterns suggest ${topic} is positioned for gains. Confidence level: high.`,
-    ];
-    summary = optimisticFrames[Math.floor(Math.random() * optimisticFrames.length)];
-  } else if (perspectiveType === "negative") {
-    intensity = 5 + Math.floor(Math.random() * 5);
-    const negativeFrames = [
-      `Significant downside risks in ${topic}. ${relevantData} raises concern for portfolio exposure.`,
-      `Deteriorating outlook for ${topic}. Multiple headwinds suggest caution is warranted.`,
-      `Warning signals in ${topic} data. Risk-adjusted returns may underperform expectations.`,
-    ];
-    summary = negativeFrames[Math.floor(Math.random() * negativeFrames.length)];
-  } else {
-    intensity = 3 + Math.floor(Math.random() * 4);
-    const neutralFrames = [
-      `Mixed signals in ${topic}. ${relevantData} requires balanced interpretation.`,
-      `${topic} shows stable but unremarkable trajectory. Neither bullish nor bearish catalysts dominate.`,
-      `Equilibrium state in ${topic}. Market-consensus pricing appears fair given current data.`,
-    ];
-    summary = neutralFrames[Math.floor(Math.random() * neutralFrames.length)];
-  }
-
-  sendEvent(res, {
-    agentId, agentName, type: "finding", level: "perspective",
-    message: summary,
-    parentId: subCategoryId, perspective: perspectiveType, intensity,
+    agentId, agentName, type: "thinking", level: "specialist",
+    message: `Analyzing ${topic}...`,
+    parentId: subDomainId,
   });
   await delay(200 + Math.random() * 300);
 
+  const intensity = 3 + Math.floor(Math.random() * 7);
+  const relevant = dataPoints.length > 0 ? dataPoints[Math.floor(Math.random() * dataPoints.length)] : topic;
+
+  const frames = [
+    `${relevant} — signal strength ${intensity}/10 for ${topic}.`,
+    `${topic} analysis complete. Key indicator: ${relevant}. Conviction: ${intensity}/10.`,
+    `Processed ${topic} data. ${relevant}. Rating: ${intensity}/10.`,
+  ];
+  const summary = frames[Math.floor(Math.random() * frames.length)];
+
   sendEvent(res, {
-    agentId, agentName, type: "complete", level: "perspective",
-    message: `Conviction: ${intensity}/10 ${perspectiveType}`,
-    parentId: subCategoryId, perspective: perspectiveType, intensity,
+    agentId, agentName, type: "finding", level: "specialist",
+    message: summary,
+    parentId: subDomainId, intensity,
+  });
+  await delay(150 + Math.random() * 200);
+
+  sendEvent(res, {
+    agentId, agentName, type: "complete", level: "specialist",
+    message: `Done: ${intensity}/10`,
+    parentId: subDomainId, intensity,
   });
 
-  return { perspective: perspectiveType, intensity, summary };
+  return { id: agentId, name: agentName, intensity, summary };
 }
 
-// === SUB-CATEGORY AGENT ===
-async function runSubCategory(
+async function runSubDomain(
   res: Response,
   subId: string,
   subName: string,
   parentCategoryId: string,
   topic: string,
+  specialists: { id: string; name: string }[],
   fetchData: () => Promise<string[]>,
-): Promise<SubCategoryResult> {
+): Promise<SubDomainResult> {
   sendEvent(res, {
     agentId: subId, agentName: subName, type: "thinking", level: "subcategory",
     message: `Gathering data on ${topic}...`,
     parentId: parentCategoryId,
   });
-  await delay(400 + Math.random() * 300);
+  await delay(250 + Math.random() * 200);
 
   const dataPoints = await fetchData();
 
@@ -142,359 +121,421 @@ async function runSubCategory(
       message: dataPoints[0],
       parentId: parentCategoryId,
     });
-    await delay(200);
+    await delay(150);
   }
 
   sendEvent(res, {
     agentId: subId, agentName: subName, type: "finding", level: "subcategory",
-    message: `Deploying 3 perspective agents (optimistic, neutral, negative)...`,
+    message: `Deploying ${specialists.length} specialist agent${specialists.length > 1 ? "s" : ""}...`,
     parentId: parentCategoryId,
   });
-  await delay(200);
+  await delay(100);
 
-  const perspectives = await Promise.all([
-    runPerspective(res, "optimistic", subId, `${subId}-opt`, `${subName} Optimist`, topic, dataPoints),
-    runPerspective(res, "neutral", subId, `${subId}-neu`, `${subName} Neutral`, topic, dataPoints),
-    runPerspective(res, "negative", subId, `${subId}-neg`, `${subName} Pessimist`, topic, dataPoints),
-  ]);
+  const results = await Promise.all(
+    specialists.map((s) => runSpecialist(res, s.id, s.name, subId, topic, dataPoints))
+  );
 
-  const optIntensity = perspectives.find(p => p.perspective === "optimistic")!.intensity;
-  const neuIntensity = perspectives.find(p => p.perspective === "neutral")!.intensity;
-  const negIntensity = perspectives.find(p => p.perspective === "negative")!.intensity;
+  const avgIntensity = results.reduce((s, r) => s + r.intensity, 0) / results.length;
+  const sentiment = (avgIntensity - 5) * 0.8;
+  const stanceLabel = sentiment > 1.5 ? "bullish" : sentiment < -1.5 ? "bearish" : "neutral";
 
-  const overallSentiment = ((optIntensity - negIntensity) + neuIntensity * 0.1) / 2;
-  const sentimentLabel = overallSentiment > 2 ? "bullish" : overallSentiment < -2 ? "bearish" : "neutral";
-
-  const conclusion = `After weighing optimistic (${optIntensity}/10), neutral (${neuIntensity}/10), and pessimistic (${negIntensity}/10) perspectives on ${topic}: Overall stance is ${sentimentLabel}. ${overallSentiment > 0 ? "Opportunities outweigh risks." : overallSentiment < 0 ? "Caution advised — risks dominate." : "Balanced outlook — monitor closely."}`;
+  const conclusion = `${subName}: ${stanceLabel} (avg conviction ${avgIntensity.toFixed(1)}/10 across ${results.length} specialists). ${sentiment > 0 ? "Opportunities identified." : sentiment < 0 ? "Caution warranted." : "Balanced outlook."}`;
 
   sendEvent(res, {
     agentId: subId, agentName: subName, type: "conclusion", level: "subcategory",
     message: conclusion,
     parentId: parentCategoryId,
-    data: { overallSentiment: overallSentiment.toFixed(2), perspectives: perspectives.map(p => ({ perspective: p.perspective, intensity: p.intensity })) },
+    data: { avgIntensity: avgIntensity.toFixed(1), specialists: results.map(r => ({ id: r.id, intensity: r.intensity })) },
   });
-  await delay(300);
+  await delay(200);
 
-  return { id: subId, name: subName, conclusion, perspectives, overallSentiment };
+  return { id: subId, name: subName, conclusion, specialists: results, overallSentiment: sentiment };
 }
 
 // === DATA FETCHERS ===
 
-async function fetchPoliticsData(): Promise<string[]> {
-  const data = FINNHUB_KEY
-    ? await fetchJSON(`https://finnhub.io/api/v1/news?category=general&token=${FINNHUB_KEY}`)
-    : null;
-  if (data && Array.isArray(data)) {
-    const keywords = ["election", "policy", "regulation", "government", "legislation", "political", "congress", "senate"];
-    const political = data.filter((a: any) =>
-      keywords.some(kw => (a.headline || "").toLowerCase().includes(kw))
-    ).slice(0, 3);
-    if (political.length > 0) return political.map((a: any) => `Political signal: "${a.headline}"`);
-  }
-  return ["Monitoring global political landscape — elections, regulatory shifts, and policy changes", "Current geopolitical tensions affecting trade corridors and supply chains"];
+async function fetchTechData(): Promise<string[]> {
+  const data = FINNHUB_KEY ? await fetchJSON(`https://finnhub.io/api/v1/quote?symbol=QQQ&token=${FINNHUB_KEY}`) : null;
+  if (data?.c) return [`Nasdaq 100 ETF (QQQ): $${data.c.toFixed(2)} (${data.dp >= 0 ? "+" : ""}${data.dp?.toFixed(2)}%)`, "AI/ML investment accelerating across enterprise", "Cloud computing capex at record levels"];
+  return ["Tech sector showing strong momentum in AI/ML", "Cloud infrastructure spending accelerating", "Semiconductor demand outpacing supply"];
 }
 
-async function fetchDemographicsData(): Promise<string[]> {
-  return [
-    "Global population growth slowing to 0.8% — shifting investment demographics",
-    "Urbanization accelerating in emerging markets — infrastructure demand rising",
-    "Aging populations in developed nations driving healthcare and pension fund flows",
-  ];
-}
-
-async function fetchSocialData(): Promise<string[]> {
-  if (ALPHA_KEY) {
-    const data = await fetchJSON(
-      `https://www.alphavantage.co/query?function=NEWS_SENTIMENT&topics=financial_markets&apikey=${ALPHA_KEY}`
-    );
-    if (data?.feed && Array.isArray(data.feed)) {
-      return data.feed.slice(0, 3).map((item: any) => {
-        const score = parseFloat(item.overall_sentiment_score || "0");
-        const label = score > 0.15 ? "Bullish" : score < -0.15 ? "Bearish" : "Neutral";
-        return `"${item.title}" — Sentiment: ${label} (${score.toFixed(3)})`;
-      });
-    }
-  }
-  return [
-    "Social media buzz: Tech sector gaining positive momentum",
-    "Consumer confidence index trending moderately upward",
-    "Retail investor participation at elevated levels",
-  ];
-}
-
-async function fetchPreciousMetalsData(): Promise<string[]> {
-  return [
-    "Gold holding above $2,000/oz — safe-haven demand persists",
-    "Silver industrial demand rising with solar panel production",
-    "Central bank gold purchases at multi-decade highs",
-  ];
+async function fetchHealthcareData(): Promise<string[]> {
+  return ["Biotech pipeline valuations increasing", "Healthcare M&A activity elevated", "GLP-1 drug market expanding rapidly"];
 }
 
 async function fetchEnergyData(): Promise<string[]> {
-  const data = FINNHUB_KEY
-    ? await fetchJSON(`https://finnhub.io/api/v1/quote?symbol=XLE&token=${FINNHUB_KEY}`)
-    : null;
-  if (data?.c) {
-    return [
-      `Energy sector ETF (XLE) trading at $${data.c.toFixed(2)} (${data.dp >= 0 ? "+" : ""}${data.dp?.toFixed(2)}%)`,
-      "OPEC+ production decisions impacting global oil supply equilibrium",
-      "Renewable energy transition accelerating — impacting traditional energy valuations",
-    ];
-  }
-  return [
-    "Oil markets balancing supply constraints and demand recovery",
-    "Natural gas volatility driven by seasonal and geopolitical factors",
-    "Renewable energy investment outpacing fossil fuel capex",
-  ];
+  const data = FINNHUB_KEY ? await fetchJSON(`https://finnhub.io/api/v1/quote?symbol=XLE&token=${FINNHUB_KEY}`) : null;
+  if (data?.c) return [`Energy ETF (XLE): $${data.c.toFixed(2)} (${data.dp >= 0 ? "+" : ""}${data.dp?.toFixed(2)}%)`, "Renewable transition accelerating", "Oil supply constraints persisting"];
+  return ["Energy markets balancing supply/demand", "Renewable energy investment outpacing fossil fuels", "Nuclear renaissance gaining momentum"];
 }
 
-async function fetchAgricultureData(): Promise<string[]> {
-  return [
-    "Grain futures showing volatility amid supply chain disruptions",
-    "Water scarcity concerns driving agricultural tech investment",
-    "Climate patterns affecting crop yields across major producing regions",
-  ];
+async function fetchFinancialsData(): Promise<string[]> {
+  const data = FINNHUB_KEY ? await fetchJSON(`https://finnhub.io/api/v1/quote?symbol=XLF&token=${FINNHUB_KEY}`) : null;
+  if (data?.c) return [`Financials ETF (XLF): $${data.c.toFixed(2)}`, "Interest rate environment favoring bank margins", "Fintech disruption continuing"];
+  return ["Banking sector adapting to rate environment", "Insurance underwriting discipline improving", "Payment processing volumes growing"];
 }
 
-async function fetchConflictsData(): Promise<string[]> {
-  const data = FINNHUB_KEY
-    ? await fetchJSON(`https://finnhub.io/api/v1/news?category=general&token=${FINNHUB_KEY}`)
-    : null;
-  if (data && Array.isArray(data)) {
-    const keywords = ["war", "conflict", "military", "attack", "defense", "missile", "troops"];
-    const conflicts = data.filter((a: any) =>
-      keywords.some(kw => (a.headline || "").toLowerCase().includes(kw))
-    ).slice(0, 3);
-    if (conflicts.length > 0) return conflicts.map((a: any) => `Conflict alert: "${a.headline}"`);
-  }
-  return [
-    "Monitoring active conflict zones for supply chain and commodity impact",
-    "Defense sector spending trajectories affecting budget allocations",
-    "Regional tensions creating shipping route risk premiums",
-  ];
+async function fetchConsumerDiscData(): Promise<string[]> {
+  return ["Consumer spending resilient despite inflation", "E-commerce penetration rate increasing", "Luxury goods demand shifting to experiences"];
 }
 
-async function fetchUnrestData(): Promise<string[]> {
-  const data = FINNHUB_KEY
-    ? await fetchJSON(`https://finnhub.io/api/v1/news?category=general&token=${FINNHUB_KEY}`)
-    : null;
-  if (data && Array.isArray(data)) {
-    const keywords = ["protest", "strike", "unrest", "riot", "demonstration"];
-    const unrest = data.filter((a: any) =>
-      keywords.some(kw => (a.headline || "").toLowerCase().includes(kw))
-    ).slice(0, 2);
-    if (unrest.length > 0) return unrest.map((a: any) => `Unrest signal: "${a.headline}"`);
-  }
-  return [
-    "Labor movements and strikes affecting key industry sectors",
-    "Social unrest in emerging markets creating currency volatility",
-  ];
+async function fetchIndustrialsData(): Promise<string[]> {
+  return ["Infrastructure spending bills driving demand", "Supply chain reshoring creating opportunities", "Automation adoption accelerating"];
 }
 
-async function fetchCyberData(): Promise<string[]> {
-  return [
-    "Cybersecurity spending growth outpacing overall IT budgets",
-    "State-sponsored cyber threats targeting financial infrastructure",
-    "Ransomware attacks on critical infrastructure driving insurance costs",
-  ];
+async function fetchMaterialsData(): Promise<string[]> {
+  return ["Critical minerals demand for EV batteries surging", "Steel production stabilizing globally", "Rare earth supply chain diversification underway", "Chemical sector margins improving"];
 }
 
-async function fetchStockData(): Promise<string[]> {
-  const symbols = ["SPY", "QQQ", "DIA"];
-  const results: string[] = [];
-  for (const sym of symbols) {
-    const data = FINNHUB_KEY
-      ? await fetchJSON(`https://finnhub.io/api/v1/quote?symbol=${sym}&token=${FINNHUB_KEY}`)
-      : null;
-    if (data?.c) {
-      results.push(`${sym} at $${data.c.toFixed(2)} (${data.dp >= 0 ? "+" : ""}${data.dp?.toFixed(2)}%)`);
-    }
-  }
-  if (results.length > 0) return results;
-  return [
-    "S&P 500 maintaining position near all-time highs",
-    "Tech-heavy Nasdaq showing momentum continuation",
-    "Market breadth improving across sectors",
-  ];
+async function fetchRealEstateData(): Promise<string[]> {
+  return ["Commercial real estate valuations adjusting", "Data center REIT demand explosive", "Residential housing supply constrained", "Warehouse logistics space at premium"];
 }
 
-async function fetchCryptoData(): Promise<string[]> {
+async function fetchTelecomData(): Promise<string[]> {
+  return ["5G rollout monetization progressing", "Fiber infrastructure investment expanding"];
+}
+
+async function fetchUtilitiesData(): Promise<string[]> {
+  return ["Utility sector benefiting from AI data center demand", "Grid modernization spending increasing", "Regulated returns providing stability"];
+}
+
+async function fetchNorthAmericaData(): Promise<string[]> {
+  const data = FINNHUB_KEY ? await fetchJSON(`https://finnhub.io/api/v1/quote?symbol=SPY&token=${FINNHUB_KEY}`) : null;
+  if (data?.c) return [`S&P 500: $${data.c.toFixed(2)} (${data.dp >= 0 ? "+" : ""}${data.dp?.toFixed(2)}%)`, "Fed policy path under scrutiny", "US consumer strength supporting markets"];
+  return ["US markets near all-time highs", "Fed monetary policy pivoting", "North American trade dynamics stable"];
+}
+
+async function fetchEuropeData(): Promise<string[]> {
+  return ["ECB rate decisions impacting Euro zone", "European defense spending increasing", "UK post-Brexit trade patterns evolving", "EU green deal driving industrial policy"];
+}
+
+async function fetchLatAmData(): Promise<string[]> {
+  return ["Brazilian markets showing momentum", "Mexico nearshoring benefiting from trade shifts", "Argentine reforms attracting investment", "Colombian and Chilean mining sectors active"];
+}
+
+async function fetchMiddleEastData(): Promise<string[]> {
+  return ["Saudi Vision 2030 diversification progressing", "UAE tech hub status growing", "Regional geopolitical tensions affecting oil pricing"];
+}
+
+async function fetchAfricaData(): Promise<string[]> {
+  return ["African Continental Free Trade Area expanding", "Nigerian fintech sector booming", "East African infrastructure investment growing"];
+}
+
+async function fetchMomentumData(): Promise<string[]> {
+  return ["Momentum signals strong in tech mega-caps", "Breakout patterns forming in energy sector", "Volume-confirmed trends in semiconductor space", "Cross-asset momentum favoring equities"];
+}
+
+async function fetchMeanReversionData(): Promise<string[]> {
+  return ["Overbought conditions in select tech names", "RSI divergences suggesting mean reversion opportunities"];
+}
+
+async function fetchArbitrageData(): Promise<string[]> {
+  return ["Cross-exchange spread narrowing in crypto", "Merger arb spreads at attractive levels", "ETF NAV discounts presenting opportunities"];
+}
+
+async function fetchEventDrivenData(): Promise<string[]> {
+  return ["Upcoming earnings catalysts in healthcare", "Regulatory decisions pending for fintech"];
+}
+
+async function fetchHighFreqData(): Promise<string[]> {
+  return ["Microstructure patterns indicating institutional accumulation", "Order flow imbalances detected in large-caps"];
+}
+
+async function fetchGlobalMacroData(): Promise<string[]> {
+  return ["Global yield curve dynamics shifting", "Macro regime favoring risk assets"];
+}
+
+async function fetchGrowthData(): Promise<string[]> {
+  return ["Growth factor outperforming value YTD", "Revenue acceleration in SaaS sector"];
+}
+
+async function fetchValueData(): Promise<string[]> {
+  return ["Deep value opportunities in small-cap industrials"];
+}
+
+async function fetchGoldData(): Promise<string[]> {
+  return ["Gold above $2,000/oz — safe-haven demand persists", "Central bank purchases at multi-decade highs", "Real rates supporting gold allocation"];
+}
+
+async function fetchSilverData(): Promise<string[]> {
+  return ["Silver industrial demand rising with solar production", "Silver-to-gold ratio suggesting upside"];
+}
+
+async function fetchCrudeOilData(): Promise<string[]> {
+  return ["OPEC+ production cuts supporting price floor", "Crude inventories below seasonal averages"];
+}
+
+async function fetchNatGasData(): Promise<string[]> {
+  return ["Natural gas export capacity expanding with LNG terminals"];
+}
+
+async function fetchCopperData(): Promise<string[]> {
+  return ["Copper demand surging from electrification trend", "Mine supply constrained globally", "Dr. Copper signaling economic expansion"];
+}
+
+async function fetchLithiumData(): Promise<string[]> {
+  return ["Lithium supply-demand imbalance persisting for EV batteries"];
+}
+
+async function fetchCoffeeData(): Promise<string[]> {
+  return ["Coffee futures volatile on Brazilian harvest concerns"];
+}
+
+async function fetchWheatData(): Promise<string[]> {
+  return ["Wheat supply affected by Black Sea corridor disruptions", "Global grain reserves at watch levels"];
+}
+
+async function fetchDeFiData(): Promise<string[]> {
+  return ["DeFi TVL recovering — yield farming returns stabilizing", "Cross-chain bridges improving liquidity"];
+}
+
+async function fetchLayer1Data(): Promise<string[]> {
+  const data = FINNHUB_KEY ? await fetchJSON(`https://finnhub.io/api/v1/quote?symbol=BINANCE:ETHUSDT&token=${FINNHUB_KEY}`) : null;
+  if (data?.c) return [`Ethereum: $${data.c.toLocaleString()}`, "Layer 1 competition driving innovation", "Network activity metrics trending up"];
+  return ["Ethereum network upgrades progressing", "Alt-L1 chains gaining developer traction", "Scalability solutions reducing fees"];
+}
+
+async function fetchNFTData(): Promise<string[]> {
+  return ["NFT market volume stabilizing after correction", "Utility NFTs gaining enterprise adoption", "Digital collectibles integrating with gaming", "Blue-chip NFT floors holding"];
+}
+
+async function fetchDEXData(): Promise<string[]> {
+  return ["DEX volume share vs. CEX increasing", "Aggregator protocols optimizing execution"];
+}
+
+async function fetchGameFiData(): Promise<string[]> {
+  return ["GameFi sector attracting traditional gaming studios", "Play-to-earn economics evolving"];
+}
+
+async function fetchPrivacyCoinData(): Promise<string[]> {
+  return ["Privacy coin regulatory landscape tightening"];
+}
+
+async function fetchStablecoinData(): Promise<string[]> {
+  return ["Stablecoin market cap recovering — fiat on-ramp demand strong"];
+}
+
+async function fetchCryptoMainData(): Promise<string[]> {
   const cryptos = [
     { symbol: "BINANCE:BTCUSDT", label: "Bitcoin" },
     { symbol: "BINANCE:ETHUSDT", label: "Ethereum" },
   ];
   const results: string[] = [];
   for (const c of cryptos) {
-    const data = FINNHUB_KEY
-      ? await fetchJSON(`https://finnhub.io/api/v1/quote?symbol=${c.symbol}&token=${FINNHUB_KEY}`)
-      : null;
-    if (data?.c) {
-      results.push(`${c.label}: $${data.c.toLocaleString()} (${data.dp >= 0 ? "+" : ""}${(data.dp || 0).toFixed(2)}%)`);
-    }
+    const data = FINNHUB_KEY ? await fetchJSON(`https://finnhub.io/api/v1/quote?symbol=${c.symbol}&token=${FINNHUB_KEY}`) : null;
+    if (data?.c) results.push(`${c.label}: $${data.c.toLocaleString()} (${data.dp >= 0 ? "+" : ""}${(data.dp || 0).toFixed(2)}%)`);
   }
   if (results.length > 0) return results;
-  return [
-    "Bitcoin institutional adoption continues to expand",
-    "Ethereum network upgrades improving transaction throughput",
-    "DeFi total value locked recovering steadily",
-  ];
+  return ["Bitcoin institutional adoption expanding", "Ethereum ecosystem growth continuing"];
 }
 
-async function fetchBondsData(): Promise<string[]> {
-  return [
-    "US 10-year Treasury yield stabilizing — bond market pricing in rate path",
-    "Corporate bond spreads remain compressed — credit conditions favorable",
-    "Sovereign debt levels creating long-term fiscal concerns",
-  ];
-}
+// === DOMAIN DEFINITIONS ===
 
-// === CATEGORY BOSS AGENTS ===
+interface SpecialistDef { id: string; name: string }
+interface SubDomainDef { id: string; name: string; topic: string; specialists: SpecialistDef[]; fetchData: () => Promise<string[]> }
+interface DomainDef { id: string; name: string; desc: string; subDomains: SubDomainDef[] }
 
-async function runHumanAffairs(res: Response): Promise<CategoryResult> {
-  const catId = "cat-human";
-  const catName = "Human Affairs";
+const DOMAINS: DomainDef[] = [
+  {
+    id: "cat-sectors", name: "Sector Intelligence", desc: "sector verticals and industry analysis",
+    subDomains: [
+      { id: "sub-tech", name: "Technology", topic: "technology sector", fetchData: fetchTechData, specialists: [
+        { id: "sp-tech-1", name: "Global Technology Trader" }, { id: "sp-tech-2", name: "Precise Technology Analyst" }, { id: "sp-tech-3", name: "Rapid Technology Monitor" },
+      ]},
+      { id: "sub-health", name: "Healthcare", topic: "healthcare sector", fetchData: fetchHealthcareData, specialists: [
+        { id: "sp-health-1", name: "Global Healthcare Oracle" }, { id: "sp-health-2", name: "Neural Healthcare Voyager" },
+      ]},
+      { id: "sub-energy", name: "Energy", topic: "energy sector", fetchData: fetchEnergyData, specialists: [
+        { id: "sp-energy-1", name: "Liquid Energy Architect" }, { id: "sp-energy-2", name: "Rapid Energy Engine" }, { id: "sp-energy-3", name: "Rapid Energy Navigator" },
+      ]},
+      { id: "sub-financials", name: "Financials", topic: "financial sector", fetchData: fetchFinancialsData, specialists: [
+        { id: "sp-fin-1", name: "Liquid Financials Analyst" }, { id: "sp-fin-2", name: "Liquid Financials Trader" }, { id: "sp-fin-3", name: "Quantum Financials Oracle" },
+      ]},
+      { id: "sub-consumer", name: "Consumer Discretionary", topic: "consumer discretionary", fetchData: fetchConsumerDiscData, specialists: [
+        { id: "sp-cons-1", name: "Alpha Consumer Engine" }, { id: "sp-cons-2", name: "Strategic Consumer Analyst" },
+      ]},
+      { id: "sub-industrials", name: "Industrials", topic: "industrial sector", fetchData: fetchIndustrialsData, specialists: [
+        { id: "sp-ind-1", name: "Rapid Industrials Architect" }, { id: "sp-ind-2", name: "Strategic Industrials Trader" },
+      ]},
+      { id: "sub-materials", name: "Materials", topic: "materials sector", fetchData: fetchMaterialsData, specialists: [
+        { id: "sp-mat-1", name: "Alpha Materials Engine" }, { id: "sp-mat-2", name: "Alpha Materials Monitor" }, { id: "sp-mat-3", name: "Dynamic Materials Scout" },
+        { id: "sp-mat-4", name: "Dynamic Materials Sentinel" }, { id: "sp-mat-5", name: "Quantum Materials Scout" }, { id: "sp-mat-6", name: "Quantum Materials Recon" },
+        { id: "sp-mat-7", name: "Strategic Materials Architect" },
+      ]},
+      { id: "sub-realestate", name: "Real Estate", topic: "real estate sector", fetchData: fetchRealEstateData, specialists: [
+        { id: "sp-re-1", name: "Alpha Real Estate Sentinel" }, { id: "sp-re-2", name: "Dynamic Real Estate Analyst" }, { id: "sp-re-3", name: "Liquid Real Estate Oracle" },
+        { id: "sp-re-4", name: "Neural Real Estate Trader" }, { id: "sp-re-5", name: "Precise Real Estate Monitor" },
+      ]},
+      { id: "sub-telecom", name: "Telecom", topic: "telecom sector", fetchData: fetchTelecomData, specialists: [
+        { id: "sp-tel-1", name: "Deep Telecom Voyager" },
+      ]},
+      { id: "sub-utilities", name: "Utilities", topic: "utilities sector", fetchData: fetchUtilitiesData, specialists: [
+        { id: "sp-util-1", name: "Deep Utilities Trader" }, { id: "sp-util-2", name: "Quantum Utilities Scout" },
+      ]},
+    ],
+  },
+  {
+    id: "cat-regional", name: "Regional Analysis", desc: "global regional markets and geopolitics",
+    subDomains: [
+      { id: "sub-northam", name: "North America", topic: "North American markets", fetchData: fetchNorthAmericaData, specialists: [
+        { id: "sp-na-1", name: "North America Analyst" }, { id: "sp-na-2", name: "North America Monitor" }, { id: "sp-na-3", name: "North America Voyager" },
+      ]},
+      { id: "sub-europe", name: "Europe", topic: "European markets", fetchData: fetchEuropeData, specialists: [
+        { id: "sp-eu-1", name: "Europe Architect" }, { id: "sp-eu-2", name: "Europe Engine" }, { id: "sp-eu-3", name: "Europe Monitor" },
+        { id: "sp-eu-4", name: "Europe Navigator" }, { id: "sp-eu-5", name: "Europe Sentinel" }, { id: "sp-eu-6", name: "Europe Trader" },
+      ]},
+      { id: "sub-latam", name: "Latin America", topic: "Latin American markets", fetchData: fetchLatAmData, specialists: [
+        { id: "sp-la-1", name: "Latin America Monitor" }, { id: "sp-la-2", name: "Latin America Navigator" }, { id: "sp-la-3", name: "Latin America Oracle" },
+        { id: "sp-la-4", name: "Latin America Scout" }, { id: "sp-la-5", name: "Latin America Recon" },
+      ]},
+      { id: "sub-mideast", name: "Middle East", topic: "Middle Eastern markets", fetchData: fetchMiddleEastData, specialists: [
+        { id: "sp-me-1", name: "Middle East Monitor" }, { id: "sp-me-2", name: "Middle East Scout" }, { id: "sp-me-3", name: "Middle East Sentinel" },
+      ]},
+      { id: "sub-africa", name: "Africa", topic: "African markets", fetchData: fetchAfricaData, specialists: [
+        { id: "sp-af-1", name: "Africa Architect" }, { id: "sp-af-2", name: "Africa Engineer" }, { id: "sp-af-3", name: "Africa Monitor" },
+      ]},
+    ],
+  },
+  {
+    id: "cat-strategies", name: "Trading Strategies", desc: "algorithmic and quantitative strategies",
+    subDomains: [
+      { id: "sub-momentum", name: "Momentum", topic: "momentum strategies", fetchData: fetchMomentumData, specialists: [
+        { id: "sp-mom-1", name: "Momentum Analyst" }, { id: "sp-mom-2", name: "Momentum Architect" }, { id: "sp-mom-3", name: "Momentum Builder" },
+        { id: "sp-mom-4", name: "Momentum Monitor" }, { id: "sp-mom-5", name: "Momentum Navigator" }, { id: "sp-mom-6", name: "Momentum Oracle" },
+      ]},
+      { id: "sub-meanrev", name: "Mean Reversion", topic: "mean reversion strategies", fetchData: fetchMeanReversionData, specialists: [
+        { id: "sp-mr-1", name: "Mean Reversion Scout" }, { id: "sp-mr-2", name: "Mean Reversion Sentinel" },
+      ]},
+      { id: "sub-arb", name: "Arbitrage", topic: "arbitrage opportunities", fetchData: fetchArbitrageData, specialists: [
+        { id: "sp-arb-1", name: "Arbitrage Navigator" }, { id: "sp-arb-2", name: "Arbitrage Pathfinder" }, { id: "sp-arb-3", name: "Arbitrage Trader" }, { id: "sp-arb-4", name: "Arbitrage Voyager" },
+      ]},
+      { id: "sub-event", name: "Event-Driven", topic: "event-driven strategies", fetchData: fetchEventDrivenData, specialists: [
+        { id: "sp-ev-1", name: "Event-Driven Monitor" }, { id: "sp-ev-2", name: "Event-Driven Voyager" },
+      ]},
+      { id: "sub-hft", name: "High Frequency", topic: "high-frequency strategies", fetchData: fetchHighFreqData, specialists: [
+        { id: "sp-hf-1", name: "High Frequency Navigator" }, { id: "sp-hf-2", name: "High Frequency Trader" },
+      ]},
+      { id: "sub-macro", name: "Global Macro", topic: "global macro strategy", fetchData: fetchGlobalMacroData, specialists: [
+        { id: "sp-gm-1", name: "Global Macro Oracle" },
+      ]},
+      { id: "sub-growth", name: "Growth", topic: "growth strategy", fetchData: fetchGrowthData, specialists: [
+        { id: "sp-gr-1", name: "Growth Analyst" }, { id: "sp-gr-2", name: "Growth Strategist" },
+      ]},
+      { id: "sub-value", name: "Value", topic: "value investing", fetchData: fetchValueData, specialists: [
+        { id: "sp-val-1", name: "Value Engine" },
+      ]},
+    ],
+  },
+  {
+    id: "cat-commodities", name: "Commodity Markets", desc: "raw materials and commodity tracking",
+    subDomains: [
+      { id: "sub-gold", name: "Gold", topic: "gold markets", fetchData: fetchGoldData, specialists: [
+        { id: "sp-gold-1", name: "Gold Navigator" }, { id: "sp-gold-2", name: "Gold Trader" }, { id: "sp-gold-3", name: "Gold Voyager" },
+      ]},
+      { id: "sub-silver", name: "Silver", topic: "silver markets", fetchData: fetchSilverData, specialists: [
+        { id: "sp-silv-1", name: "Silver Monitor" }, { id: "sp-silv-2", name: "Silver Sentinel" },
+      ]},
+      { id: "sub-crudeoil", name: "Crude Oil", topic: "crude oil markets", fetchData: fetchCrudeOilData, specialists: [
+        { id: "sp-oil-1", name: "Crude Oil Architect" }, { id: "sp-oil-2", name: "Crude Oil Trader" },
+      ]},
+      { id: "sub-natgas", name: "Natural Gas", topic: "natural gas markets", fetchData: fetchNatGasData, specialists: [
+        { id: "sp-gas-1", name: "Natural Gas Oracle" },
+      ]},
+      { id: "sub-copper", name: "Copper", topic: "copper markets", fetchData: fetchCopperData, specialists: [
+        { id: "sp-cop-1", name: "Copper Architect" }, { id: "sp-cop-2", name: "Copper Navigator" }, { id: "sp-cop-3", name: "Copper Trader" },
+      ]},
+      { id: "sub-lithium", name: "Lithium", topic: "lithium markets", fetchData: fetchLithiumData, specialists: [
+        { id: "sp-lith-1", name: "Lithium Navigator" },
+      ]},
+      { id: "sub-coffee", name: "Coffee", topic: "coffee markets", fetchData: fetchCoffeeData, specialists: [
+        { id: "sp-coff-1", name: "Coffee Navigator" },
+      ]},
+      { id: "sub-wheat", name: "Wheat", topic: "wheat markets", fetchData: fetchWheatData, specialists: [
+        { id: "sp-wht-1", name: "Wheat Analyst" }, { id: "sp-wht-2", name: "Wheat Engine" },
+      ]},
+    ],
+  },
+  {
+    id: "cat-crypto", name: "Crypto Markets", desc: "digital asset ecosystems and blockchain",
+    subDomains: [
+      { id: "sub-defi", name: "DeFi", topic: "decentralized finance", fetchData: fetchDeFiData, specialists: [
+        { id: "sp-defi-1", name: "Crypto DeFi Engine" }, { id: "sp-defi-2", name: "Crypto DeFi Sentinel" },
+      ]},
+      { id: "sub-layer1", name: "Layer 1", topic: "Layer 1 blockchains", fetchData: fetchLayer1Data, specialists: [
+        { id: "sp-l1-1", name: "Crypto Layer 1 Oracle" }, { id: "sp-l1-2", name: "Crypto Layer 1 Trader" }, { id: "sp-l1-3", name: "Crypto Layer 1 Voyager" },
+      ]},
+      { id: "sub-nfts", name: "NFTs", topic: "NFT markets", fetchData: fetchNFTData, specialists: [
+        { id: "sp-nft-1", name: "Crypto NFTs Engine" }, { id: "sp-nft-2", name: "Crypto NFTs Forge" }, { id: "sp-nft-3", name: "Crypto NFTs Monitor" }, { id: "sp-nft-4", name: "Crypto NFTs Scout" },
+      ]},
+      { id: "sub-dex", name: "DEXs", topic: "decentralized exchanges", fetchData: fetchDEXData, specialists: [
+        { id: "sp-dex-1", name: "Crypto DEXs Oracle" }, { id: "sp-dex-2", name: "Crypto DEXs Trader" },
+      ]},
+      { id: "sub-gamefi", name: "GameFi", topic: "GameFi and play-to-earn", fetchData: fetchGameFiData, specialists: [
+        { id: "sp-gf-1", name: "Crypto GameFi Analyst" }, { id: "sp-gf-2", name: "Crypto GameFi Trader" },
+      ]},
+      { id: "sub-privacy", name: "Privacy Coins", topic: "privacy coins", fetchData: fetchPrivacyCoinData, specialists: [
+        { id: "sp-priv-1", name: "Crypto Privacy Monitor" },
+      ]},
+      { id: "sub-stable", name: "Stablecoins", topic: "stablecoin ecosystem", fetchData: fetchStablecoinData, specialists: [
+        { id: "sp-stbl-1", name: "Crypto Stablecoins Oracle" },
+      ]},
+    ],
+  },
+];
 
+// === DOMAIN RUNNER ===
+
+async function runDomain(res: Response, domain: DomainDef): Promise<DomainResult> {
   sendEvent(res, {
-    agentId: catId, agentName: catName, type: "thinking", level: "category",
-    message: "Coordinating analysis of politics, demographics, and social trends...",
+    agentId: domain.id, agentName: domain.name, type: "thinking", level: "category",
+    message: `Coordinating analysis across ${domain.desc}...`,
     parentId: "boss",
   });
-  await delay(400);
+  await delay(300);
 
-  const subs = await Promise.all([
-    runSubCategory(res, "sub-politics", "Global Politics", catId, "global political landscape", fetchPoliticsData),
-    runSubCategory(res, "sub-demographics", "Demographics", catId, "demographic shifts", fetchDemographicsData),
-    runSubCategory(res, "sub-social", "Social Sentiment", catId, "social trends and sentiment", fetchSocialData),
-  ]);
+  const subResults: SubDomainResult[] = [];
 
-  const avgSentiment = subs.reduce((s, sub) => s + sub.overallSentiment, 0) / subs.length;
-  const stance = avgSentiment > 1.5 ? "favorable" : avgSentiment < -1.5 ? "concerning" : "mixed";
+  const batchSize = 3;
+  for (let i = 0; i < domain.subDomains.length; i += batchSize) {
+    const batch = domain.subDomains.slice(i, i + batchSize);
+    const batchResults = await Promise.all(
+      batch.map((sub) => runSubDomain(res, sub.id, sub.name, domain.id, sub.topic, sub.specialists, sub.fetchData))
+    );
+    subResults.push(...batchResults);
+    if (i + batchSize < domain.subDomains.length) await delay(100);
+  }
 
-  const conclusion = `Human Affairs assessment: ${stance}. Political stability and social trends present a ${stance} environment for investment.`;
+  const avgSentiment = subResults.reduce((s, sub) => s + sub.overallSentiment, 0) / subResults.length;
+  const stance = avgSentiment > 1 ? "bullish" : avgSentiment < -1 ? "bearish" : "neutral";
+
+  const totalSpecialists = subResults.reduce((t, s) => t + s.specialists.length, 0);
+  const conclusion = `${domain.name}: ${stance} across ${domain.subDomains.length} sub-domains and ${totalSpecialists} specialists. ${avgSentiment > 0 ? "Net positive signals." : avgSentiment < 0 ? "Net negative signals." : "Mixed signals."}`;
 
   sendEvent(res, {
-    agentId: catId, agentName: catName, type: "conclusion", level: "category",
+    agentId: domain.id, agentName: domain.name, type: "conclusion", level: "category",
     message: conclusion,
     parentId: "boss",
     data: { overallSentiment: avgSentiment.toFixed(2) },
   });
-  await delay(300);
+  await delay(200);
 
-  return { id: catId, name: catName, conclusion, subCategories: subs, overallSentiment: avgSentiment };
-}
-
-async function runNaturalResources(res: Response): Promise<CategoryResult> {
-  const catId = "cat-resources";
-  const catName = "Natural Resources";
-
-  sendEvent(res, {
-    agentId: catId, agentName: catName, type: "thinking", level: "category",
-    message: "Coordinating analysis of precious metals, energy, and agriculture...",
-    parentId: "boss",
-  });
-  await delay(400);
-
-  const subs = await Promise.all([
-    runSubCategory(res, "sub-metals", "Precious Metals", catId, "gold and silver markets", fetchPreciousMetalsData),
-    runSubCategory(res, "sub-energy", "Energy Markets", catId, "oil, gas, and renewables", fetchEnergyData),
-    runSubCategory(res, "sub-agriculture", "Agriculture", catId, "agriculture and water resources", fetchAgricultureData),
-  ]);
-
-  const avgSentiment = subs.reduce((s, sub) => s + sub.overallSentiment, 0) / subs.length;
-  const stance = avgSentiment > 1.5 ? "bullish" : avgSentiment < -1.5 ? "bearish" : "neutral";
-
-  const conclusion = `Natural Resources assessment: ${stance}. Commodity markets and resource allocation trends are ${stance} for portfolio positioning.`;
-
-  sendEvent(res, {
-    agentId: catId, agentName: catName, type: "conclusion", level: "category",
-    message: conclusion,
-    parentId: "boss",
-    data: { overallSentiment: avgSentiment.toFixed(2) },
-  });
-  await delay(300);
-
-  return { id: catId, name: catName, conclusion, subCategories: subs, overallSentiment: avgSentiment };
-}
-
-async function runConflictsSecurity(res: Response): Promise<CategoryResult> {
-  const catId = "cat-conflicts";
-  const catName = "Conflicts & Security";
-
-  sendEvent(res, {
-    agentId: catId, agentName: catName, type: "thinking", level: "category",
-    message: "Coordinating analysis of armed conflicts, civil unrest, and cyber threats...",
-    parentId: "boss",
-  });
-  await delay(400);
-
-  const subs = await Promise.all([
-    runSubCategory(res, "sub-armed", "Armed Conflicts", catId, "global military conflicts", fetchConflictsData),
-    runSubCategory(res, "sub-unrest", "Civil Unrest", catId, "protests and social unrest", fetchUnrestData),
-    runSubCategory(res, "sub-cyber", "Cyber Threats", catId, "cybersecurity landscape", fetchCyberData),
-  ]);
-
-  const avgSentiment = subs.reduce((s, sub) => s + sub.overallSentiment, 0) / subs.length;
-  const stance = avgSentiment > 1.5 ? "stable" : avgSentiment < -1.5 ? "elevated risk" : "moderate caution";
-
-  const conclusion = `Conflicts & Security assessment: ${stance}. Global security landscape warrants ${stance === "stable" ? "standard" : "heightened"} risk monitoring.`;
-
-  sendEvent(res, {
-    agentId: catId, agentName: catName, type: "conclusion", level: "category",
-    message: conclusion,
-    parentId: "boss",
-    data: { overallSentiment: avgSentiment.toFixed(2) },
-  });
-  await delay(300);
-
-  return { id: catId, name: catName, conclusion, subCategories: subs, overallSentiment: avgSentiment };
-}
-
-async function runFinancialMarkets(res: Response): Promise<CategoryResult> {
-  const catId = "cat-financial";
-  const catName = "Financial Markets";
-
-  sendEvent(res, {
-    agentId: catId, agentName: catName, type: "thinking", level: "category",
-    message: "Coordinating analysis of stocks, crypto, and bonds...",
-    parentId: "boss",
-  });
-  await delay(400);
-
-  const subs = await Promise.all([
-    runSubCategory(res, "sub-stocks", "Stock Markets", catId, "equity markets and indices", fetchStockData),
-    runSubCategory(res, "sub-crypto", "Cryptocurrency", catId, "crypto markets and DeFi", fetchCryptoData),
-    runSubCategory(res, "sub-bonds", "Bonds & Income", catId, "fixed income and treasury yields", fetchBondsData),
-  ]);
-
-  const avgSentiment = subs.reduce((s, sub) => s + sub.overallSentiment, 0) / subs.length;
-  const stance = avgSentiment > 1.5 ? "bullish" : avgSentiment < -1.5 ? "bearish" : "balanced";
-
-  const conclusion = `Financial Markets assessment: ${stance}. Cross-asset analysis suggests a ${stance} allocation strategy.`;
-
-  sendEvent(res, {
-    agentId: catId, agentName: catName, type: "conclusion", level: "category",
-    message: conclusion,
-    parentId: "boss",
-    data: { overallSentiment: avgSentiment.toFixed(2) },
-  });
-  await delay(300);
-
-  return { id: catId, name: catName, conclusion, subCategories: subs, overallSentiment: avgSentiment };
+  return { id: domain.id, name: domain.name, conclusion, subDomains: subResults, overallSentiment: avgSentiment };
 }
 
 // === BOSS CONCLUSION ===
 
-function generateBossConclusion(categories: CategoryResult[], amount: number, riskLevel: number): string {
+function generateBossConclusion(domains: DomainResult[], amount: number, riskLevel: number): string {
   const riskLabel = riskLevel <= 3 ? "conservative" : riskLevel <= 6 ? "balanced" : riskLevel <= 8 ? "aggressive" : "high-risk";
 
-  const avgSentiment = categories.reduce((s, c) => s + c.overallSentiment, 0) / categories.length;
-  const marketOutlook = avgSentiment > 1 ? "favorable" : avgSentiment < -1 ? "cautious" : "neutral";
+  const avgSentiment = domains.reduce((s, d) => s + d.overallSentiment, 0) / domains.length;
+  const marketOutlook = avgSentiment > 0.5 ? "favorable" : avgSentiment < -0.5 ? "cautious" : "neutral";
 
   const allocations: Record<string, Record<string, number>> = {
-    conservative: { "S&P 500 Index (SPY)": 40, "US Treasury Bonds": 30, "Blue-chip Tech": 20, "Gold/Stable Assets": 10 },
-    balanced: { "S&P 500 Index (SPY)": 30, "Growth Tech": 25, "Healthcare": 20, "International Markets": 15, "Crypto (BTC)": 10 },
-    aggressive: { "Growth Tech": 30, "Crypto (BTC, ETH)": 25, "Emerging Markets": 20, "S&P 500 (SPY)": 15, "Sector Rotation": 10 },
-    "high-risk": { "Crypto (BTC, ETH)": 35, "High-Growth Tech": 25, "Emerging Markets": 20, "Leveraged ETFs": 10, "Options Strategies": 10 },
+    conservative: { "S&P 500 Index (SPY)": 35, "US Treasury Bonds": 25, "Blue-chip Tech": 15, "Gold/Stable Assets": 15, "Healthcare": 10 },
+    balanced: { "S&P 500 Index (SPY)": 25, "Growth Tech": 20, "Healthcare": 15, "International Markets": 15, "Crypto (BTC)": 10, "Commodities": 10, "Real Estate": 5 },
+    aggressive: { "Growth Tech": 25, "Crypto (BTC, ETH)": 20, "Emerging Markets": 15, "Momentum Plays": 15, "S&P 500 (SPY)": 10, "Sector Rotation": 10, "DeFi": 5 },
+    "high-risk": { "Crypto (BTC, ETH, DeFi)": 30, "High-Growth Tech": 20, "Emerging Markets": 15, "Leveraged ETFs": 10, "Momentum": 10, "Arbitrage": 10, "NFTs/GameFi": 5 },
   };
 
   const alloc = allocations[riskLabel] || allocations.balanced;
@@ -502,10 +543,11 @@ function generateBossConclusion(categories: CategoryResult[], amount: number, ri
     .map(([asset, pct]) => `  - ${asset}: $${((amount * pct) / 100).toFixed(0)} (${pct}%)`)
     .join("\n");
 
-  const totalAgents = categories.reduce((t, c) => t + c.subCategories.length * 4 + 1, 0) + 1;
-  const catSummaries = categories.map(c => `  [${c.name}]: ${c.conclusion}`).join("\n");
+  const totalSpecialists = domains.reduce((t, d) => t + d.subDomains.reduce((s, sub) => s + sub.specialists.length, 0), 0);
+  const totalSubs = domains.reduce((t, d) => t + d.subDomains.length, 0);
+  const domainSummaries = domains.map(d => `  [${d.name}]: ${d.conclusion}`).join("\n");
 
-  return `FINAL INVESTMENT RECOMMENDATION\n\n${totalAgents} agents analyzed across 4 domains, 12 sub-categories, and 36 perspective viewpoints.\n\nMarket outlook: ${marketOutlook.toUpperCase()}\n\nCategory summaries:\n${catSummaries}\n\nRecommended ${riskLabel} allocation for $${amount.toLocaleString()}:\n${lines}\n\nExpected annual return range: ${riskLevel <= 3 ? "4-8%" : riskLevel <= 6 ? "8-18%" : riskLevel <= 8 ? "15-35%" : "20-50%+"} (with proportional risk).\n\nPowered by AgentField multi-agent architecture. All data sourced from live market feeds.`;
+  return `FINAL INVESTMENT RECOMMENDATION\n\n${totalSpecialists} specialist agents analyzed across ${domains.length} domains and ${totalSubs} sub-domains.\n\nMarket outlook: ${marketOutlook.toUpperCase()}\n\nDomain summaries:\n${domainSummaries}\n\nRecommended ${riskLabel} allocation for $${amount.toLocaleString()}:\n${lines}\n\nExpected annual return range: ${riskLevel <= 3 ? "4-8%" : riskLevel <= 6 ? "8-18%" : riskLevel <= 8 ? "15-35%" : "20-50%+"} (with proportional risk).\n\nPowered by AgentField 100-agent swarm architecture.`;
 }
 
 // === MAIN ENTRY ===
@@ -516,43 +558,36 @@ export async function runAnalysis(res: Response, amount: number, riskLevel: numb
   res.setHeader("Connection", "keep-alive");
   res.flushHeaders();
 
-  sendEvent(res, {
-    agentId: "boss", agentName: "Investment Director", type: "thinking", level: "boss",
-    message: `Initializing hierarchical multi-agent analysis for $${amount.toLocaleString()} at risk level ${riskLevel}/10...`,
-  });
-  await delay(500);
+  const totalSpecialists = DOMAINS.reduce((t, d) => t + d.subDomains.reduce((s, sub) => s + sub.specialists.length, 0), 0);
+  const totalSubs = DOMAINS.reduce((t, d) => t + d.subDomains.length, 0);
 
   sendEvent(res, {
-    agentId: "boss", agentName: "Investment Director", type: "finding", level: "boss",
-    message: "Deploying 4 Category Bosses, each commanding 3 Sub-Category Agents with 3 Perspective Analysts each. Total: 53 agents.",
+    agentId: "boss", agentName: "Investment Director", type: "thinking", level: "boss",
+    message: `Initializing 100-agent swarm analysis for $${amount.toLocaleString()} at risk level ${riskLevel}/10...`,
   });
   await delay(400);
 
-  const categories: CategoryResult[] = [];
+  sendEvent(res, {
+    agentId: "boss", agentName: "Investment Director", type: "finding", level: "boss",
+    message: `Deploying ${DOMAINS.length} Domain Bosses commanding ${totalSubs} sub-domains with ${totalSpecialists} specialist agents. Full swarm activated.`,
+  });
+  await delay(300);
 
-  const cat1 = await runHumanAffairs(res);
-  categories.push(cat1);
-  await delay(200);
+  const domainResults: DomainResult[] = [];
 
-  const cat2 = await runNaturalResources(res);
-  categories.push(cat2);
-  await delay(200);
-
-  const cat3 = await runConflictsSecurity(res);
-  categories.push(cat3);
-  await delay(200);
-
-  const cat4 = await runFinancialMarkets(res);
-  categories.push(cat4);
-  await delay(200);
+  for (const domain of DOMAINS) {
+    const result = await runDomain(res, domain);
+    domainResults.push(result);
+    await delay(150);
+  }
 
   sendEvent(res, {
     agentId: "boss", agentName: "Investment Director", type: "thinking", level: "boss",
-    message: "All 4 category bosses reported. Synthesizing hierarchical conclusions into final recommendation...",
+    message: `All ${DOMAINS.length} domain bosses reported. Synthesizing ${totalSpecialists}-agent swarm intelligence into final recommendation...`,
   });
-  await delay(800);
+  await delay(600);
 
-  const conclusion = generateBossConclusion(categories, amount, riskLevel);
+  const conclusion = generateBossConclusion(domainResults, amount, riskLevel);
 
   sendEvent(res, {
     agentId: "boss", agentName: "Investment Director", type: "complete", level: "boss",

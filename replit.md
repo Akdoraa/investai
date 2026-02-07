@@ -16,40 +16,35 @@ An autonomous AI-powered investment app built for a hackathon. Super simple: use
 - `client/src/pages/Home.tsx` - Single-page app (balance, invested, earned, invest form, AI predictions)
 - `client/src/components/AnalysisPanel.tsx` - Live AI agent analysis panel with SSE streaming
 - `client/src/components/` - ThemeProvider, ThemeToggle, shadcn/ui
-- `server/agents.ts` - 4-level multi-agent hierarchy (53 agents) with real API connections
+- `server/agents.ts` - 100-agent swarm with 4-level hierarchy (Boss → 5 Domains → 38 Sub-Domains → 100 Specialists)
 - `server/routes.ts` - Express API routes including SSE /api/analyze endpoint
 - `server/` - db.ts, storage.ts
 - `shared/schema.ts` - Drizzle schema + Zod validation
 
-### Multi-Agent Architecture (4-Level Hierarchy)
-53 total agents organized in a hierarchical tree:
+### Multi-Agent Architecture (100-Agent Swarm)
+144 total nodes (100 specialists + 38 sub-domains + 5 domain bosses + 1 boss) in a hierarchical tree:
 
-**Level 1 - Boss** (Investment Director): Synthesizes all category conclusions into final recommendation
+**Level 1 - Boss** (Investment Director): Synthesizes all domain conclusions into final recommendation
 
-**Level 2 - Category Bosses** (4 agents):
-1. **Human Affairs** - Politics, demographics, social trends
-2. **Natural Resources** - Precious metals, energy, agriculture
-3. **Conflicts & Security** - Armed conflicts, civil unrest, cyber threats
-4. **Financial Markets** - Stocks, crypto, bonds
+**Level 2 - Domain Bosses** (5 agents):
+1. **Sector Intelligence** - Technology, Healthcare, Energy, Financials, Consumer, Industrials, Materials, Real Estate, Telecom, Utilities (10 sub-domains, 30 specialists)
+2. **Regional Analysis** - North America, Europe, Latin America, Middle East, Africa (5 sub-domains, 20 specialists)
+3. **Trading Strategies** - Momentum, Mean Reversion, Arbitrage, Event-Driven, HFT, Global Macro, Growth, Value (8 sub-domains, 20 specialists)
+4. **Commodity Markets** - Gold, Silver, Crude Oil, Natural Gas, Copper, Lithium, Coffee, Wheat (8 sub-domains, 15 specialists)
+5. **Crypto Markets** - DeFi, Layer 1, NFTs, DEXs, GameFi, Privacy Coins, Stablecoins (7 sub-domains, 15 specialists)
 
-**Level 3 - Sub-Category Agents** (12 agents, 3 per category):
-- Each gathers domain-specific data from APIs (Finnhub, Alpha Vantage)
-- Deploys 3 perspective agents and synthesizes their viewpoints into a conclusion
+**Level 3 - Sub-Domain Agents** (38 agents): Each gathers domain-specific data and deploys specialist agents
 
-**Level 4 - Perspective Agents** (36 agents, 3 per sub-category):
-- **Optimistic** - Analyzes bullish signals, upside potential
-- **Neutral** - Balanced assessment of data
-- **Negative** - Analyzes risks, downside scenarios
-- Each reports an intensity score (0-10) for their conviction
+**Level 4 - Specialist Agents** (100 agents): Named specialists (e.g., "Gold Voyager", "Momentum Oracle", "Crypto DeFi Engine") each with intensity scoring
 
-Data flows bottom-up: Perspectives → Sub-Category conclusion → Category conclusion → Boss recommendation.
-All streamed in real-time via SSE with animated tree visualization.
+Data flows bottom-up: Specialists → Sub-Domain conclusion → Domain conclusion → Boss recommendation.
+All streamed in real-time via SSE with animated gradient tree visualization.
 
 ### Design
 - Single-page app - no sidebar, no multi-page navigation
 - Purple/blue gradient theme (dark by default)
 - "Invest Now" button opens inline card with amount input + risk slider + AI predictions
-- "Run AI Analysis" button opens full-screen analysis panel showing agents working live
+- "See AI Analysis" button opens full-screen analysis panel showing 100-agent swarm working live
 - AgentField branding throughout
 
 ### Database Tables
@@ -80,9 +75,9 @@ All streamed in real-time via SSE with animated tree visualization.
 - Demo user ID: "demo-user"
 
 ## Recent Changes
-- 2025-02-07: Restructured to 4-level agent hierarchy (53 agents): Boss → 4 Category Bosses → 12 Sub-Categories → 36 Perspective Agents
-- 2025-02-07: Tree visualization with expandable nodes, intensity bars, and real-time status indicators
-- 2025-02-07: Added multi-agent analysis panel with SSE streaming, 8 mini-agents connected to real APIs
+- 2025-02-07: Scaled to 100-agent swarm: 5 domains (Sectors, Regional, Strategies, Commodities, Crypto) with 38 sub-domains and 100 named specialist agents
+- 2025-02-07: SVG gradient tree visualization with animated bezier curve connections showing real-time data flow between agents
+- 2025-02-07: Button text updated: "See AI Analysis"
 - 2025-02-07: Simplified to single-page app with invest form, risk slider, AI predictions
 - 2025-02-07: Purple/blue gradient theme, removed sidebar/multi-page navigation
 
