@@ -8,7 +8,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { ArrowUpRight, ArrowDownRight, Wallet, TrendingUp, Zap, ChevronDown, ChevronUp } from "lucide-react";
+import { AnalysisPanel } from "@/components/AnalysisPanel";
+import { ArrowUpRight, ArrowDownRight, Wallet, TrendingUp, Zap, ChevronDown, Brain } from "lucide-react";
 import type { Portfolio } from "@shared/schema";
 
 const USER_ID = "demo-user";
@@ -45,6 +46,7 @@ export default function Home() {
   const [amount, setAmount] = useState("");
   const [riskLevel, setRiskLevel] = useState([5]);
   const [showInvest, setShowInvest] = useState(false);
+  const [showAnalysis, setShowAnalysis] = useState(false);
   const { toast } = useToast();
 
   const { data: portfolio, isLoading } = useQuery<Portfolio>({
@@ -74,16 +76,6 @@ export default function Home() {
     },
   });
 
-  const simulateMutation = useMutation({
-    mutationFn: () => apiRequest("POST", "/api/simulate"),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/portfolio", USER_ID] });
-      queryClient.invalidateQueries({ queryKey: ["/api/agents"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/agent-activities"] });
-      toast({ title: "AI agents ran successfully", description: "Your portfolio has been updated." });
-    },
-  });
-
   const handleInvest = () => {
     const parsed = parseFloat(amount);
     if (isNaN(parsed) || parsed <= 0) {
@@ -95,6 +87,15 @@ export default function Home() {
       amount: parsed.toFixed(2),
       riskLevel: riskLevel[0],
     });
+  };
+
+  const handleRunAnalysis = () => {
+    const parsed = parseFloat(amount);
+    if (isNaN(parsed) || parsed <= 0) {
+      toast({ title: "Enter an amount", description: "Enter an investment amount first to run analysis.", variant: "destructive" });
+      return;
+    }
+    setShowAnalysis(true);
   };
 
   const totalInvested = parseFloat(portfolio?.totalInvested || "0");
@@ -113,7 +114,18 @@ export default function Home() {
           </div>
           <span className="font-bold text-lg tracking-tight" data-testid="text-app-name">InvestAI</span>
         </div>
-        <ThemeToggle />
+        <div className="flex items-center gap-2">
+          <a
+            href="https://github.com/agent-field/agentfield"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-xs text-muted-foreground hover:text-foreground transition-colors hidden sm:block"
+            data-testid="link-agentfield-header"
+          >
+            Powered by AgentField
+          </a>
+          <ThemeToggle />
+        </div>
       </header>
 
       <main className="flex-1 flex flex-col items-center px-6 pb-12">
@@ -260,36 +272,44 @@ export default function Home() {
                   </div>
                 )}
 
-                <Button
-                  size="lg"
-                  onClick={handleInvest}
-                  disabled={!amount || investMutation.isPending}
-                  className="w-full text-base"
-                  style={{ background: "linear-gradient(135deg, hsl(258 70% 60%), hsl(280 70% 50%))" }}
-                  data-testid="button-invest-submit"
-                >
-                  {investMutation.isPending ? "Processing..." : `Invest $${parsedAmount > 0 ? parsedAmount.toLocaleString() : "0"}`}
-                </Button>
+                <div className="flex flex-col gap-2">
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    onClick={handleRunAnalysis}
+                    disabled={!amount}
+                    className="w-full text-sm border-purple-500/30"
+                    data-testid="button-run-analysis"
+                  >
+                    <Brain className="w-4 h-4 mr-2 text-purple-400" />
+                    Run AI Analysis Before Investing
+                  </Button>
+
+                  <Button
+                    size="lg"
+                    onClick={handleInvest}
+                    disabled={!amount || investMutation.isPending}
+                    className="w-full text-base"
+                    style={{ background: "linear-gradient(135deg, hsl(258 70% 60%), hsl(280 70% 50%))" }}
+                    data-testid="button-invest-submit"
+                  >
+                    {investMutation.isPending ? "Processing..." : `Invest $${parsedAmount > 0 ? parsedAmount.toLocaleString() : "0"}`}
+                  </Button>
+                </div>
               </CardContent>
             </Card>
           )}
 
-          <div className="flex justify-center">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => simulateMutation.mutate()}
-              disabled={simulateMutation.isPending}
-              className="text-xs text-muted-foreground"
-              data-testid="button-simulate"
-            >
-              <Zap className="w-3 h-3 mr-1" />
-              {simulateMutation.isPending ? "Running AI..." : "Simulate AI Agents (Demo)"}
-            </Button>
-          </div>
-
         </div>
       </main>
+
+      {showAnalysis && (
+        <AnalysisPanel
+          amount={parsedAmount}
+          riskLevel={riskLevel[0]}
+          onClose={() => setShowAnalysis(false)}
+        />
+      )}
     </div>
   );
 }

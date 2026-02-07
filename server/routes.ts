@@ -3,6 +3,7 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertInvestmentSchema } from "@shared/schema";
 import { z } from "zod";
+import { runAnalysis } from "./agents";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Seed AI agents if none exist
@@ -139,6 +140,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (e: any) {
       res.status(500).json({ message: e.message });
     }
+  });
+
+  // Live AI Analysis (SSE)
+  app.get("/api/analyze", async (req, res) => {
+    const amount = parseFloat(req.query.amount as string) || 1000;
+    const riskLevel = parseInt(req.query.riskLevel as string) || 5;
+    await runAnalysis(res, amount, riskLevel);
   });
 
   // Simulate agent activity (for demo/hackathon)
