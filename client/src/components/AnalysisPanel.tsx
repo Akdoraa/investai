@@ -99,6 +99,7 @@ export function AnalysisPanel({ amount, riskLevel, onClose, onInvest }: Props) {
   const [conclusionData, setConclusionData] = useState<any>(null);
   const [showResearch, setShowResearch] = useState(false);
   const treeRef = useRef<HTMLDivElement>(null);
+  const logRef = useRef<HTMLDivElement>(null);
   const nodeRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const rafRef = useRef<number>(0);
   const [agentCount, setAgentCount] = useState(0);
@@ -243,6 +244,12 @@ export function AnalysisPanel({ amount, riskLevel, onClose, onInvest }: Props) {
     else nodeRefs.current.delete(id);
   }, []);
 
+  useEffect(() => {
+    if (logRef.current) {
+      logRef.current.scrollTop = logRef.current.scrollHeight;
+    }
+  }, [events.length]);
+
   const bossNode = nodes.get("boss");
   const categoryNodes = Array.from(nodes.values()).filter((n) => n.level === "category");
 
@@ -306,132 +313,187 @@ export function AnalysisPanel({ amount, riskLevel, onClose, onInvest }: Props) {
         </div>
       </div>
 
-      <div ref={treeRef} className="flex-1 overflow-auto relative" data-testid="analysis-tree">
-        <svg
-          className="absolute inset-0 w-full h-full pointer-events-none"
-          style={{ minWidth: "100%", minHeight: "100%", zIndex: 0 }}
-        >
-          <defs>
+      <div className="flex-1 flex overflow-hidden">
+        <div ref={treeRef} className="flex-1 overflow-auto relative" data-testid="analysis-tree">
+          <svg
+            className="absolute inset-0 w-full h-full pointer-events-none"
+            style={{ minWidth: "100%", minHeight: "100%", zIndex: 0 }}
+          >
+            <defs>
+              {connections.map((conn) => {
+                const gradId = conn.id.replace(/[^a-zA-Z0-9]/g, "_");
+                return (
+                  <linearGradient key={`grad-${conn.id}`} id={`grad-${gradId}`} x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stopColor={conn.color1} stopOpacity={conn.concluded ? 0.6 : 0.4} />
+                    <stop offset="100%" stopColor={conn.color2} stopOpacity={conn.concluded ? 0.6 : 0.4} />
+                  </linearGradient>
+                );
+              })}
+            </defs>
             {connections.map((conn) => {
+              const coords = connCoords.get(conn.id);
+              if (!coords) return null;
+              const { x1, y1, x2, y2 } = coords;
+              const midY = (y1 + y2) / 2;
+              const path = `M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`;
               const gradId = conn.id.replace(/[^a-zA-Z0-9]/g, "_");
+
               return (
-                <linearGradient key={`grad-${conn.id}`} id={`grad-${gradId}`} x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stopColor={conn.color1} stopOpacity={conn.concluded ? 0.6 : 0.4} />
-                  <stop offset="100%" stopColor={conn.color2} stopOpacity={conn.concluded ? 0.6 : 0.4} />
-                </linearGradient>
+                <g key={conn.id}>
+                  {conn.active && (
+                    <path
+                      d={path}
+                      fill="none"
+                      stroke={conn.color2}
+                      strokeWidth="6"
+                      strokeOpacity="0.08"
+                      style={{ filter: `blur(4px)` }}
+                    />
+                  )}
+                  <path
+                    d={path}
+                    fill="none"
+                    stroke={`url(#grad-${gradId})`}
+                    strokeWidth={conn.active ? 2.5 : conn.concluded ? 1.5 : 1}
+                    className={conn.active ? "branch-active" : ""}
+                    strokeOpacity={conn.concluded ? 0.5 : conn.active ? 0.7 : 0.12}
+                  />
+                  {conn.active && (
+                    <path
+                      d={path}
+                      fill="none"
+                      stroke={conn.color2}
+                      strokeWidth="1.5"
+                      strokeDasharray="4 8"
+                      className="branch-flow"
+                      strokeOpacity="0.6"
+                    />
+                  )}
+                </g>
               );
             })}
-          </defs>
-          {connections.map((conn) => {
-            const coords = connCoords.get(conn.id);
-            if (!coords) return null;
-            const { x1, y1, x2, y2 } = coords;
-            const midY = (y1 + y2) / 2;
-            const path = `M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`;
-            const gradId = conn.id.replace(/[^a-zA-Z0-9]/g, "_");
+          </svg>
 
-            return (
-              <g key={conn.id}>
-                {conn.active && (
-                  <path
-                    d={path}
-                    fill="none"
-                    stroke={conn.color2}
-                    strokeWidth="6"
-                    strokeOpacity="0.08"
-                    style={{ filter: `blur(4px)` }}
+          <div className="relative p-6 lg:p-8" style={{ zIndex: 1 }}>
+            {bossNode && (
+              <div className="flex flex-col items-center">
+                <div ref={(el) => setNodeRef("boss", el)}>
+                  <PyramidNode
+                    node={bossNode}
+                    isRunning={isRunning}
+                    size="lg"
                   />
-                )}
-                <path
-                  d={path}
-                  fill="none"
-                  stroke={`url(#grad-${gradId})`}
-                  strokeWidth={conn.active ? 2.5 : conn.concluded ? 1.5 : 1}
-                  className={conn.active ? "branch-active" : ""}
-                  strokeOpacity={conn.concluded ? 0.5 : conn.active ? 0.7 : 0.12}
-                />
-                {conn.active && (
-                  <path
-                    d={path}
-                    fill="none"
-                    stroke={conn.color2}
-                    strokeWidth="1.5"
-                    strokeDasharray="4 8"
-                    className="branch-flow"
-                    strokeOpacity="0.6"
-                  />
-                )}
-              </g>
-            );
-          })}
-        </svg>
+                </div>
 
-        <div className="relative p-6 lg:p-8" style={{ zIndex: 1 }}>
-          {bossNode && (
-            <div className="flex flex-col items-center">
-              <div ref={(el) => setNodeRef("boss", el)}>
-                <PyramidNode
-                  node={bossNode}
-                  isRunning={isRunning}
-                  size="lg"
-                />
-              </div>
+                <div className="h-8" />
 
-              <div className="h-8" />
+                <div className="flex justify-center gap-4 lg:gap-6 flex-wrap">
+                  {categoryNodes.map((catNode) => {
+                    const subDomains = getChildNodes(catNode.id).filter((s) => s.level === "subcategory");
+                    const info = CATEGORY_INFO[catNode.id];
+                    return (
+                      <div key={catNode.id} className="flex flex-col items-center" style={{ minWidth: 140, maxWidth: 200 }}>
+                        <div ref={(el) => setNodeRef(catNode.id, el)}>
+                          <PyramidNode node={catNode} isRunning={isRunning} size="md" label={info?.icon} />
+                        </div>
 
-              <div className="flex justify-center gap-4 lg:gap-6 flex-wrap">
-                {categoryNodes.map((catNode) => {
-                  const subDomains = getChildNodes(catNode.id).filter((s) => s.level === "subcategory");
-                  const info = CATEGORY_INFO[catNode.id];
-                  return (
-                    <div key={catNode.id} className="flex flex-col items-center" style={{ minWidth: 140, maxWidth: 200 }}>
-                      <div ref={(el) => setNodeRef(catNode.id, el)}>
-                        <PyramidNode node={catNode} isRunning={isRunning} size="md" label={info?.icon} />
-                      </div>
+                        {subDomains.length > 0 && (
+                          <>
+                            <div className="h-5" />
+                            <div className="flex flex-col items-center gap-2 w-full">
+                              {subDomains.map((subNode) => {
+                                const specialists = getChildNodes(subNode.id).filter((s) => s.level === "specialist");
+                                return (
+                                  <div key={subNode.id} className="flex flex-col items-center w-full">
+                                    <div ref={(el) => setNodeRef(subNode.id, el)} className="w-full">
+                                      <PyramidNode node={subNode} isRunning={isRunning} size="sm" count={specialists.length} />
+                                    </div>
 
-                      {subDomains.length > 0 && (
-                        <>
-                          <div className="h-5" />
-                          <div className="flex flex-col items-center gap-2 w-full">
-                            {subDomains.map((subNode) => {
-                              const specialists = getChildNodes(subNode.id).filter((s) => s.level === "specialist");
-                              return (
-                                <div key={subNode.id} className="flex flex-col items-center w-full">
-                                  <div ref={(el) => setNodeRef(subNode.id, el)} className="w-full">
-                                    <PyramidNode node={subNode} isRunning={isRunning} size="sm" count={specialists.length} />
+                                    {specialists.length > 0 && (
+                                      <>
+                                        <div className="h-2" />
+                                        <div className="flex flex-wrap justify-center gap-1 w-full">
+                                          {specialists.map((specNode) => (
+                                            <div key={specNode.id} ref={(el) => setNodeRef(specNode.id, el)}>
+                                              <PyramidNode node={specNode} isRunning={isRunning} size="xs" />
+                                            </div>
+                                          ))}
+                                        </div>
+                                      </>
+                                    )}
                                   </div>
-
-                                  {specialists.length > 0 && (
-                                    <>
-                                      <div className="h-2" />
-                                      <div className="flex flex-wrap justify-center gap-1 w-full">
-                                        {specialists.map((specNode) => (
-                                          <div key={specNode.id} ref={(el) => setNodeRef(specNode.id, el)}>
-                                            <PyramidNode node={specNode} isRunning={isRunning} size="xs" />
-                                          </div>
-                                        ))}
-                                      </div>
-                                    </>
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  );
-                })}
+                                );
+                              })}
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {!bossNode && isRunning && (
-            <div className="flex flex-col items-center justify-center h-64 gap-3">
-              <Loader2 className="w-6 h-6 animate-spin text-purple-400" />
-              <p className="text-sm text-white/40">Initializing 100-agent swarm...</p>
+            {!bossNode && isRunning && (
+              <div className="flex flex-col items-center justify-center h-64 gap-3">
+                <Loader2 className="w-6 h-6 animate-spin text-purple-400" />
+                <p className="text-sm text-white/40">Initializing 100-agent swarm...</p>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="w-80 lg:w-96 border-l border-white/10 flex flex-col shrink-0 hidden md:flex" data-testid="agent-log-panel">
+          <div className="px-3 py-2 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2">
+              <div className="w-2 h-2 rounded-full" style={{ backgroundColor: isRunning ? "#4ade80" : "#94a3b8" }} />
+              <span className="text-xs font-semibold text-white/70">Agent Log</span>
             </div>
-          )}
+            <span className="text-[10px] text-white/30 font-mono">{events.length} events</span>
+          </div>
+          <div ref={logRef} className="flex-1 overflow-y-auto px-1 py-1">
+            {events.map((ev, i) => {
+              const levelColors: Record<string, string> = {
+                boss: "#c084fc",
+                category: CATEGORY_COLORS[ev.agentId] || "#a78bfa",
+                subcategory: SUB_CATEGORY_COLORS[ev.agentId] || "#94a3b8",
+                specialist: getSpecialistColor(ev.parentId || ""),
+              };
+              const color = levelColors[ev.level] || "#94a3b8";
+              const typeIcons: Record<string, string> = {
+                thinking: "...",
+                finding: ">>",
+                conclusion: "<<",
+                complete: "OK",
+              };
+              return (
+                <div
+                  key={i}
+                  className="px-2 py-1 rounded transition-colors"
+                  style={{ background: i === events.length - 1 ? `${color}08` : "transparent" }}
+                  data-testid={`log-entry-${i}`}
+                >
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[8px] font-mono shrink-0 w-5 text-center rounded"
+                      style={{ color, backgroundColor: `${color}15` }}>
+                      {typeIcons[ev.type] || "??"}
+                    </span>
+                    <span className="text-[9px] font-semibold truncate" style={{ color }}>{ev.agentName}</span>
+                    {ev.intensity !== undefined && (
+                      <span className="text-[7px] text-white/20 shrink-0">{ev.intensity.toFixed(1)}</span>
+                    )}
+                  </div>
+                  <p className="text-[9px] text-white/40 leading-relaxed pl-6 line-clamp-2">{ev.message}</p>
+                </div>
+              );
+            })}
+            {events.length === 0 && (
+              <div className="flex flex-col items-center justify-center h-32 gap-2">
+                <Loader2 className="w-4 h-4 animate-spin text-purple-400/50" />
+                <p className="text-[10px] text-white/25">Waiting for agents...</p>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
