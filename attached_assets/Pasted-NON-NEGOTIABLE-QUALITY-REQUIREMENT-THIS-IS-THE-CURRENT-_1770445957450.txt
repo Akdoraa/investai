@@ -1,0 +1,127 @@
+NON-NEGOTIABLE QUALITY REQUIREMENT (THIS IS THE CURRENT BUG)
+Your compiled answers are too broad. Fix it by enforcing:
+- No category-only outputs like “real estate”, “S&P 500”, “tech stocks”.
+- Every recommendation must resolve to one of:
+  A) public market: ticker + exchange + ISIN (if available) + asset type
+  B) ETF/fund: fund name + ticker + holdings summary
+  C) real estate: country > city/region > neighborhood/zip + property constraints + at least 3 candidate listings OR official market datasets + criteria explaining why
+  D) bonds: issuer + CUSIP/ISIN + maturity + yield snapshot
+  E) alternatives: named vehicle (fund/index/token) + liquidity + risks
+- Every claim must be grounded in data pulled from tools/APIs, with citations to sources (URL or dataset ID) and a confidence score.
+
+ARCHITECTURE (KEEP YOUR 100 AGENTS, CHANGE THEIR CONTRACT)
+You have:
+- Director (final compiler)
+- Subdirectors by category: Equities, ETFs, Rates/Bonds, Macro, Real Estate, Commodities, Crypto, News/Catalysts, Risk/Portfolio, Compliance
+- Each Subdirector has 3–10 micro-agents (screening, valuation, catalysts, data validation, etc.)
+
+The FIX is “EVIDENCE-FIRST + QUERY PLAN + SCORING”:
+1) Director generates a query plan (what data is needed).
+2) Subdirectors must return ONLY structured evidence objects (not prose).
+3) Director compiles ONLY from evidence objects; if evidence is missing, the Director forces a retry with tighter queries.
+
+DATA + TOOLING (MUST IMPLEMENT)
+Implement a tool layer with these capabilities:
+- market_data.quote(symbol), market_data.history(symbol, range), market_data.fundamentals(symbol)
+- filings.search(company), filings.latest_10k_10q(company), insider_trades(company)
+- macro.series(series_id), macro.calendar()
+- news.search(query, date_range), news.timeline(query)
+- realestate.market_stats(region), realestate.listings(region, filters) OR realestate.open_datasets(region)
+- broker.place_order(...) and broker.paper_place_order(...)
+- backtest.run(strategy_spec, universe, period)
+- risk.compute(portfolio, scenario_set)
+- retriever.rag(query) over your local knowledge base + cached datasets
+All tools must return: source, timestamp, raw fields, and reliability score.
+
+RECOMMENDATION ENGINE (WHAT “PRECISE” MEANS)
+A) Universe construction:
+- risk_score 0–10 maps to target volatility / max drawdown and equity allocation bands.
+- Use a core-satellite approach:
+  - Core: diversified ETFs/indices that fit the user’s region/currency constraints
+  - Satellite: 5–12 specific names (stocks or thematic ETFs) with catalyst-based rationale
+B) Security selection must use:
+- Valuation + quality + momentum + catalyst scoring
+- At least 3 independent evidence sources for each “high conviction” satellite name.
+- A “why now” catalyst: earnings inflection, regulation, new product cycle, macro tailwind, capex cycle, supply constraint, etc. (must be sourced)
+C) Portfolio construction:
+- Optimize weights with constraints using one of:
+  - mean-variance with shrinkage covariance
+  - Black-Litterman (preferred when using subjective/catalyst views)
+  - HRP (preferred for stability)
+- Produce: weights, expected return (range), expected vol, worst-month (historical proxy), max drawdown proxy
+D) Execution:
+- Convert weights to order list (shares/units) using latest prices and allow fractional shares if broker supports.
+- Default to paper trading unless user explicitly enables live trading.
+
+STRICT OUTPUT SCHEMA (NO EXCEPTIONS)
+Return JSON:
+{
+  "inputs": {...},
+  "allocation_summary": {
+    "equities_pct": , "bonds_pct": , "cash_pct": , "alts_pct":
+  },
+  "portfolio": [
+    {
+      "name": "",
+      "ticker": "",
+      "exchange": "",
+      "isin": "",
+      "asset_type": "ETF|Stock|Bond|Cash|Crypto|REIT|Fund",
+      "weight": 0.00,
+      "thesis_bullets": ["..."],
+      "key_risks": ["..."],
+      "evidence": [
+        {"source":"", "url_or_id":"", "timestamp":"", "field":"", "value":""}
+      ],
+      "confidence": 0.0
+    }
+  ],
+  "risk_metrics": {
+    "expected_vol_range": [ , ],
+    "expected_return_range": [ , ],
+    "drawdown_proxy_range": [ , ],
+    "stress_tests": [
+      {"scenario":"rates_up_200bps","impact_pct": },
+      {"scenario":"equity_crash_-30","impact_pct": }
+    ]
+  },
+  "orders": {
+    "mode":"paper|live",
+    "broker":"alpaca|ibkr|schwab|other",
+    "order_list":[{"ticker":"","side":"buy|sell","qty": ,"type":"market|limit","limit_price":null}]
+  },
+  "compliance": {
+    "disclaimer": "Research tool, not financial advice...",
+    "blocked_assets": [],
+    "jurisdiction_notes": []
+  }
+}
+
+ANTI-BROADNESS GUARDRAILS (AUTO-FAIL CONDITIONS)
+If any of these occur, you MUST redo the work:
+- Any category-only suggestion (“real estate”, “S&P 500”, “big tech”) without specific instruments/targets.
+- Any “underrated” claim without valuation + catalyst + source.
+- Any satellite pick with <3 evidence items.
+- Any evidence older than your freshness thresholds (set per data type).
+- Any missing exchange/identifier for public instruments.
+
+FRESHNESS THRESHOLDS
+- Quotes/prices: <= 15 minutes if available, else latest close
+- News/catalysts: <= 14 days unless it’s a structural trend
+- Macro series: latest release
+- Filings: latest available
+- Real estate datasets: latest monthly/quarterly release
+
+EVALUATION HARNESS (MUST ADD)
+Create tests:
+- “risk_score=2, deposit=1000” => output must be mostly bonds/cash; 3–6 instruments max
+- “risk_score=9, deposit=10000” => must include core ETF + 6–12 satellites; all sourced
+- “real estate” request => must output region-level stats + 3 concrete candidate listings OR official dataset references + screening logic
+
+IMPLEMENTATION NOTES
+- Use RAG: maintain a local cache DB of fetched fundamentals, filings metadata, news snapshots, and property stats keyed by region/ticker.
+- Use a scoring pipeline: each candidate gets scores in {valuation, quality, momentum, catalyst, liquidity, regime_fit}.
+- Director composes ONLY from structured evidence objects. No prose from agents should pass through without evidence arrays.
+- Add a “Verifier Agent” that cross-checks: tickers exist, metrics consistent, sources reachable, duplicates removed.
+
+Now build the code + tool layer + agents so that the output is always specific, evidence-backed, and executable.

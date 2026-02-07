@@ -75,29 +75,38 @@ All streamed in real-time via SSE with animated gradient tree visualization.
 - Demo user ID: "demo-user"
 
 ## Recent Changes
-- 2025-02-07: Integrated IBKR trade data from github.com/jason-hum/agentfield-hackathon - structured allocations with symbol, secType, orderType, SMART/USD routing
-- 2025-02-07: Conclusion popup now shows allocation "buttons" (symbol + asset + percentage) instead of bullet points
-- 2025-02-07: Added "View Research" button next to "Invest Now" - opens full structured research paper (Harvard PhD finance style)
-- 2025-02-07: ResearchPanel component with 6 sections: Executive Summary, Market Environment, Agent Findings, Risk Assessment, Portfolio Allocation, Trade Execution Infrastructure
-- 2025-02-07: Scaled to 100-agent swarm: 5 domains (Sectors, Regional, Strategies, Commodities, Crypto) with 38 sub-domains and 100 named specialist agents
-- 2025-02-07: SVG gradient tree visualization with animated bezier curve connections showing real-time data flow between agents
-- 2025-02-07: Simplified to single-page app with invest form, risk slider, AI predictions
-- 2025-02-07: Purple/blue gradient theme, removed sidebar/multi-page navigation
+- 2025-02-07: MAJOR OVERHAUL - Evidence-first precision agent architecture
+  - SecurityMaster database: 68 real instruments with ISINs, exchanges, reference prices, PE ratios, market caps
+  - Tool layer: toolQuote (Finnhub), toolFundamentals, toolMacro, toolNews - all returning structured EvidenceObjects
+  - Scoring pipeline: 6-factor scoring (valuation, quality, momentum, catalyst, liquidity, regime_fit)
+  - Core-satellite portfolio construction: risk-mapped allocation bands with Black-Litterman-inspired weighting
+  - Boss outputs strict PortfolioOutput JSON: portfolio[], risk_metrics (stress tests), orders (IBKR paper), compliance
+  - Anti-broadness guardrails: every recommendation resolves to specific ticker + exchange + ISIN + evidence chain
+- 2025-02-07: Conclusion popup: allocation summary (equities/bonds/alts/crypto/cash %), portfolio cards with ticker/exchange/ISIN/weight/confidence/evidence count, risk metrics, core vs satellite labels
+- 2025-02-07: ResearchPanel upgraded to 7 sections: Executive Summary, Portfolio Construction (core + satellite with 6-factor score bars), Evidence Ledger (source-attributed evidence table), Agent Intelligence Findings, Risk Assessment & Stress Tests (5 scenarios), Order Book (tabular IBKR orders), Compliance & Disclosures
+- 2025-02-07: Scaled to 100-agent swarm with structured evidence contracts
+- 2025-02-07: SVG gradient tree visualization with animated bezier curve connections
 
 ### Key Components
-- `client/src/components/ResearchPanel.tsx` - Full research paper view with IBKR integration details
-- `client/src/components/AnalysisPanel.tsx` - Live 100-agent swarm tree with conclusion popup (allocation buttons + View Research)
+- `server/agents.ts` (1230 lines) - SecurityMaster, tool layer, 100-agent swarm, scoring pipeline, PortfolioOutput builder
+- `client/src/components/AnalysisPanel.tsx` - Live swarm tree + conclusion popup with instrument cards
+- `client/src/components/ResearchPanel.tsx` - 7-section research paper with evidence tables, score bars, stress tests, order book
+
+### Evidence-First Architecture
+- Every instrument has: ticker, name, exchange, ISIN, asset_type, role (core/satellite), weight, thesis_bullets, key_risks, evidence[], 6-factor scores, confidence
+- Tools: toolQuote (Finnhub API), toolFundamentals (PE/MCap/52wk), toolMacro (GDP/CPI/VIX/rates), toolNews (catalysts)
+- Risk profiles: conservative (0-2), moderate (3-4), balanced (5-6), aggressive (7-8), high-risk (9-10)
+- Output: PortfolioOutput with allocation_summary, portfolio[], risk_metrics, orders, compliance, metadata
 
 ### IBKR Integration Data (from github.com/jason-hum/agentfield-hackathon)
 - Trade API: `execute_trade(TradeRequest) -> TradeResult`
 - Order Schema: action (BUY/SELL), symbol, order_type (MKT/LMT), quantity, sec_type (STK/CRYPTO/CMDTY/BOND), exchange (SMART), currency (USD)
-- Allocations mapped to IBKR-compatible symbols: SPY, QQQ, TLT, GLD, XLV, VEA, BTC, ETH, VWO, MTUM, etc.
+- Orders generated from portfolio weights + latest prices, structured for paper trading
 
 ## User Preferences
-- Wants SIMPLE app - invest and boom, it invests
-- No portfolio breakdown, no company-level details
-- Just: amount invested, amount earned, invest button with risk slider
-- AI predictions on each risk level
+- Wants PRECISE, evidence-backed recommendations - no broad category-only outputs
+- Every recommendation must resolve to specific ticker + exchange + ISIN + evidence
+- Core-satellite approach with scoring pipeline
 - Live agent analysis showing how agents work together
-- Conclusion popup: allocation buttons (not bullet points), View Research button for full report
+- Conclusion popup: instrument cards with confidence/evidence, View Research button for full report
 - Hackathon project - speed is priority

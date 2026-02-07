@@ -249,7 +249,7 @@ export function AnalysisPanel({ amount, riskLevel, onClose, onInvest }: Props) {
   const getChildNodes = (parentId: string) =>
     Array.from(nodes.values()).filter((n) => n.parentId === parentId);
 
-  const allocations = conclusionData?.allocations || [];
+  const portfolio = conclusionData?.portfolio || [];
 
   return (
     <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex flex-col">
@@ -463,7 +463,7 @@ export function AnalysisPanel({ amount, riskLevel, onClose, onInvest }: Props) {
             </div>
           ))}
 
-          <div className="relative max-w-lg w-full conclusion-enter" data-testid="analysis-conclusion-popup">
+          <div className="relative max-w-2xl w-full conclusion-enter max-h-[90vh] overflow-y-auto" data-testid="analysis-conclusion-popup">
             <div className="rounded-lg border border-purple-500/30 overflow-hidden"
               style={{ background: "linear-gradient(135deg, rgba(30,20,50,0.95), rgba(20,15,40,0.98))" }}>
 
@@ -480,27 +480,85 @@ export function AnalysisPanel({ amount, riskLevel, onClose, onInvest }: Props) {
 
                 <p className="text-sm text-white/60 text-center leading-relaxed">{conclusionMessage}</p>
 
-                {allocations.length > 0 && (
+                {conclusionData?.allocation_summary && (
                   <div className="flex flex-wrap gap-2 justify-center">
-                    {allocations.map((alloc: any) => (
-                      <div
-                        key={alloc.symbol}
-                        className="flex items-center gap-2 rounded-md px-3 py-2 border border-purple-500/20 transition-all"
-                        style={{ background: "rgba(168,85,247,0.08)" }}
-                        data-testid={`allocation-${alloc.symbol}`}
-                      >
-                        <span className="text-[10px] font-bold text-purple-300 bg-purple-500/20 rounded px-1.5 py-0.5">{alloc.symbol}</span>
-                        <span className="text-xs text-white/80">{alloc.asset}</span>
-                        <span className="text-xs font-bold text-emerald-400">{alloc.pct}%</span>
+                    {[
+                      { label: "Equities", pct: conclusionData.allocation_summary.equities_pct, color: "#a78bfa" },
+                      { label: "Bonds", pct: conclusionData.allocation_summary.bonds_pct, color: "#60a5fa" },
+                      { label: "Alternatives", pct: conclusionData.allocation_summary.alts_pct, color: "#fbbf24" },
+                      { label: "Crypto", pct: conclusionData.allocation_summary.crypto_pct, color: "#f472b6" },
+                      { label: "Cash", pct: conclusionData.allocation_summary.cash_pct, color: "#94a3b8" },
+                    ].filter(a => a.pct > 0).map(a => (
+                      <div key={a.label} className="flex items-center gap-1.5 rounded px-2 py-1 border border-white/10"
+                        style={{ background: "rgba(255,255,255,0.03)" }} data-testid={`alloc-summary-${a.label.toLowerCase()}`}>
+                        <div className="w-2 h-2 rounded-full" style={{ backgroundColor: a.color }} />
+                        <span className="text-[10px] text-white/60">{a.label}</span>
+                        <span className="text-[10px] font-bold text-white">{a.pct}%</span>
                       </div>
                     ))}
                   </div>
                 )}
 
-                {conclusionData?.expectedReturn && (
-                  <p className="text-[10px] text-white/30 text-center">
-                    Expected annual return: {conclusionData.expectedReturn} &middot; IBKR MKT orders via SMART/USD
-                  </p>
+                {portfolio.length > 0 && (
+                  <div className="flex flex-col gap-1.5 max-h-64 overflow-y-auto pr-1">
+                    {portfolio.map((inst: any) => (
+                      <div
+                        key={inst.ticker}
+                        className="flex items-center gap-2 rounded-md px-3 py-2 border border-purple-500/15 transition-all"
+                        style={{ background: inst.role === "core" ? "rgba(96,165,250,0.06)" : "rgba(168,85,247,0.06)" }}
+                        data-testid={`portfolio-${inst.ticker}`}
+                      >
+                        <div className="flex flex-col items-center gap-0.5 shrink-0" style={{ minWidth: 40 }}>
+                          <span className="text-[10px] font-bold text-purple-300 bg-purple-500/20 rounded px-1.5 py-0.5">{inst.ticker}</span>
+                          <span className="text-[7px] text-white/30 uppercase">{inst.role}</span>
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs text-white/80 truncate">{inst.name}</span>
+                            <span className="text-[8px] text-white/25 font-mono shrink-0">{inst.exchange}</span>
+                          </div>
+                          <div className="flex items-center gap-2 mt-0.5">
+                            <span className="text-[8px] text-white/25 font-mono">{inst.isin}</span>
+                            <span className="text-[8px] text-white/25">{inst.asset_type}</span>
+                            <span className="text-[8px] text-white/25">{inst.evidence?.length || 0} evidence</span>
+                          </div>
+                        </div>
+                        <div className="flex flex-col items-end gap-0.5 shrink-0">
+                          <span className="text-xs font-bold text-emerald-400">{inst.weight}%</span>
+                          <div className="flex items-center gap-1">
+                            <div className="w-8 h-1 rounded-full bg-white/5 overflow-hidden">
+                              <div className="h-full rounded-full" style={{
+                                width: `${(inst.confidence || 0) * 100}%`,
+                                backgroundColor: (inst.confidence || 0) > 0.7 ? "#4ade80" : (inst.confidence || 0) > 0.5 ? "#facc15" : "#fb923c"
+                              }} />
+                            </div>
+                            <span className="text-[8px] text-white/30">{((inst.confidence || 0) * 100).toFixed(0)}%</span>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {conclusionData?.risk_metrics && (
+                  <div className="flex flex-wrap gap-2 justify-center">
+                    <div className="rounded px-2 py-1 bg-white/5">
+                      <span className="text-[9px] text-white/40 block">Expected Return</span>
+                      <span className="text-[10px] font-bold text-emerald-400">{conclusionData.risk_metrics.expected_return_range[0]}-{conclusionData.risk_metrics.expected_return_range[1]}%</span>
+                    </div>
+                    <div className="rounded px-2 py-1 bg-white/5">
+                      <span className="text-[9px] text-white/40 block">Target Vol</span>
+                      <span className="text-[10px] font-bold text-white/80">{conclusionData.risk_metrics.expected_vol_range[0]}-{conclusionData.risk_metrics.expected_vol_range[1]}%</span>
+                    </div>
+                    <div className="rounded px-2 py-1 bg-white/5">
+                      <span className="text-[9px] text-white/40 block">Max Drawdown</span>
+                      <span className="text-[10px] font-bold text-orange-400">{conclusionData.risk_metrics.drawdown_proxy_range[0]} to {conclusionData.risk_metrics.drawdown_proxy_range[1]}%</span>
+                    </div>
+                    <div className="rounded px-2 py-1 bg-white/5">
+                      <span className="text-[9px] text-white/40 block">Evidence</span>
+                      <span className="text-[10px] font-bold text-purple-300">{conclusionData.metadata?.total_evidence_items || 0} items</span>
+                    </div>
+                  </div>
                 )}
 
                 <div className="flex gap-2">
@@ -542,6 +600,7 @@ export function AnalysisPanel({ amount, riskLevel, onClose, onInvest }: Props) {
                   <a href="https://github.com/agent-field/agentfield" target="_blank" rel="noopener noreferrer" className="text-purple-400/40 hover:text-purple-300">AgentField</a>
                   {" "}&middot;{" "}
                   <a href="https://github.com/jason-hum/agentfield-hackathon" target="_blank" rel="noopener noreferrer" className="text-purple-400/40 hover:text-purple-300">IBKR Trade API</a>
+                  {" "}&middot; {conclusionData?.metadata?.total_agents || 0} agents &middot; {conclusionData?.metadata?.total_instruments_screened || 0} instruments screened
                 </p>
               </div>
             </div>
