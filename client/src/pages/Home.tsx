@@ -282,7 +282,7 @@ export default function Home() {
                     data-testid="button-run-analysis"
                   >
                     <Brain className="w-4 h-4 mr-2 text-purple-400" />
-                    Run AI Analysis Before Investing
+                    See AI Analysis
                   </Button>
 
                   <Button

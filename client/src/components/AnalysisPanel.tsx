@@ -1,6 +1,6 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
-import { X, Brain, Loader2, ChevronDown, ChevronRight } from "lucide-react";
+import { X, Brain, Loader2 } from "lucide-react";
 
 interface AgentEvent {
   agentId: string;
@@ -68,13 +68,27 @@ interface TreeNode {
   expanded: boolean;
 }
 
+interface Connection {
+  id: string;
+  fromId: string;
+  toId: string;
+  color1: string;
+  color2: string;
+  active: boolean;
+  concluded: boolean;
+}
+
 export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
   const [events, setEvents] = useState<AgentEvent[]>([]);
   const [isRunning, setIsRunning] = useState(true);
   const [nodes, setNodes] = useState<Map<string, TreeNode>>(new Map());
+  const [connections, setConnections] = useState<Connection[]>([]);
+  const [connCoords, setConnCoords] = useState<Map<string, { x1: number; y1: number; x2: number; y2: number }>>(new Map());
   const logRef = useRef<HTMLDivElement>(null);
-  const timersRef = useRef<number[]>([]);
   const treeRef = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const nodeRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const rafRef = useRef<number>(0);
 
   useEffect(() => {
     const es = new EventSource(`/api/analyze?amount=${amount}&riskLevel=${riskLevel}`);
@@ -115,17 +129,46 @@ export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
               status: event.type === "thinking" ? "active" : event.type === "complete" ? "complete" : "active",
               lastMessage: event.message,
               intensity: event.intensity,
-              expanded: event.level === "boss" || event.level === "category",
+              expanded: true,
             });
-          }
-
-          if (event.parentId && !next.get(event.parentId)?.expanded) {
-            const parent = next.get(event.parentId);
-            if (parent) parent.expanded = true;
           }
 
           return next;
         });
+
+        if (event.parentId) {
+          setConnections((prev) => {
+            const connId = `${event.parentId}->${event.agentId}`;
+            const existing = prev.find((c) => c.id === connId);
+            if (existing) {
+              const isActive = event.type === "thinking" || event.type === "finding";
+              const isConcluded = event.type === "conclusion" || event.type === "complete";
+              return prev.map((c) =>
+                c.id === connId ? { ...c, active: isActive, concluded: c.concluded || isConcluded } : c
+              );
+            }
+            let color1 = "#c084fc";
+            let color2 = "#c084fc";
+            const parentNode = nodes.get(event.parentId!);
+            if (parentNode) color1 = parentNode.color;
+            if (event.level === "category") color2 = CATEGORY_COLORS[event.agentId] || "#c084fc";
+            else if (event.level === "subcategory") color2 = SUB_CATEGORY_COLORS[event.agentId] || "#94a3b8";
+            else if (event.level === "perspective") color2 = PERSPECTIVE_COLORS[event.perspective || "neutral"];
+
+            return [
+              ...prev,
+              {
+                id: connId,
+                fromId: event.parentId!,
+                toId: event.agentId,
+                color1,
+                color2,
+                active: event.type === "thinking" || event.type === "finding",
+                concluded: event.type === "conclusion" || event.type === "complete",
+              },
+            ];
+          });
+        }
       } catch {}
     };
 
@@ -136,10 +179,40 @@ export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
 
     return () => {
       es.close();
-      timersRef.current.forEach((t) => clearTimeout(t));
-      timersRef.current = [];
     };
   }, [amount, riskLevel]);
+
+  const updateConnCoords = useCallback(() => {
+    if (!treeRef.current || !svgRef.current) return;
+    const treeRect = treeRef.current.getBoundingClientRect();
+    const scrollTop = treeRef.current.scrollTop;
+    const scrollLeft = treeRef.current.scrollLeft;
+    const newCoords = new Map<string, { x1: number; y1: number; x2: number; y2: number }>();
+
+    connections.forEach((conn) => {
+      const fromEl = nodeRefs.current.get(conn.fromId);
+      const toEl = nodeRefs.current.get(conn.toId);
+      if (!fromEl || !toEl) return;
+
+      const fromRect = fromEl.getBoundingClientRect();
+      const toRect = toEl.getBoundingClientRect();
+
+      const x1 = fromRect.left + fromRect.width / 2 - treeRect.left + scrollLeft;
+      const y1 = fromRect.bottom - treeRect.top + scrollTop;
+      const x2 = toRect.left + toRect.width / 2 - treeRect.left + scrollLeft;
+      const y2 = toRect.top - treeRect.top + scrollTop;
+
+      newCoords.set(conn.id, { x1, y1, x2, y2 });
+    });
+
+    setConnCoords(newCoords);
+    rafRef.current = requestAnimationFrame(updateConnCoords);
+  }, [connections]);
+
+  useEffect(() => {
+    rafRef.current = requestAnimationFrame(updateConnCoords);
+    return () => cancelAnimationFrame(rafRef.current);
+  }, [updateConnCoords]);
 
   useEffect(() => {
     if (logRef.current) {
@@ -147,14 +220,10 @@ export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
     }
   }, [events]);
 
-  const toggleExpand = (id: string) => {
-    setNodes((prev) => {
-      const next = new Map(prev);
-      const node = next.get(id);
-      if (node) node.expanded = !node.expanded;
-      return next;
-    });
-  };
+  const setNodeRef = useCallback((id: string, el: HTMLDivElement | null) => {
+    if (el) nodeRefs.current.set(id, el);
+    else nodeRefs.current.delete(id);
+  }, []);
 
   const bossNode = nodes.get("boss");
   const categoryNodes = Array.from(nodes.values()).filter((n) => n.level === "category");
@@ -165,6 +234,23 @@ export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex flex-col">
+      <style>{`
+        @keyframes flowPulse {
+          0%, 100% { stroke-opacity: 0.25; }
+          50% { stroke-opacity: 0.8; }
+        }
+        @keyframes flowDash {
+          to { stroke-dashoffset: -20; }
+        }
+        @keyframes glowPulse {
+          0%, 100% { opacity: 0.15; }
+          50% { opacity: 0.5; }
+        }
+        .conn-active { animation: flowPulse 1.5s ease-in-out infinite; }
+        .conn-dash { animation: flowDash 0.8s linear infinite; }
+        .node-glow { animation: glowPulse 2s ease-in-out infinite; }
+      `}</style>
+
       <div className="flex items-center justify-between gap-2 px-5 py-3 border-b border-white/10 shrink-0">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-md flex items-center justify-center" style={{ background: "linear-gradient(135deg, hsl(258 70% 60%), hsl(280 70% 50%))" }}>
@@ -190,68 +276,143 @@ export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
       </div>
 
       <div className="flex flex-1 overflow-hidden min-h-0">
-        <div ref={treeRef} className="flex-1 overflow-y-auto p-4 lg:p-6" data-testid="analysis-tree">
-          {bossNode && (
-            <div className="max-w-4xl mx-auto">
-              <BossNodeCard node={bossNode} isRunning={isRunning} />
+        <div ref={treeRef} className="flex-1 overflow-auto relative" data-testid="analysis-tree">
+          <svg
+            ref={svgRef}
+            className="absolute inset-0 w-full h-full pointer-events-none"
+            style={{ minWidth: "100%", minHeight: "100%", zIndex: 0 }}
+          >
+            <defs>
+              {connections.map((conn) => (
+                <linearGradient key={`grad-${conn.id}`} id={`grad-${conn.id}`} x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stopColor={conn.color1} stopOpacity={conn.concluded ? 0.7 : 0.5} />
+                  <stop offset="100%" stopColor={conn.color2} stopOpacity={conn.concluded ? 0.7 : 0.5} />
+                </linearGradient>
+              ))}
+              {connections.filter(c => c.active).map((conn) => (
+                <linearGradient key={`glow-${conn.id}`} id={`glow-${conn.id}`} x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stopColor={conn.color1} stopOpacity={0.9} />
+                  <stop offset="50%" stopColor="#ffffff" stopOpacity={0.6} />
+                  <stop offset="100%" stopColor={conn.color2} stopOpacity={0.9} />
+                </linearGradient>
+              ))}
+            </defs>
+            {connections.map((conn) => {
+              const coords = connCoords.get(conn.id);
+              if (!coords) return null;
+              const { x1, y1, x2, y2 } = coords;
+              const midY = (y1 + y2) / 2;
+              const path = `M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`;
 
-              <div className="flex justify-center my-2">
-                <div className="w-px h-6 bg-gradient-to-b from-purple-500/60 to-purple-500/20" />
-              </div>
+              return (
+                <g key={conn.id}>
+                  {conn.active && (
+                    <path
+                      d={path}
+                      fill="none"
+                      stroke={`url(#glow-${conn.id})`}
+                      strokeWidth="6"
+                      className="conn-active"
+                      style={{ filter: `drop-shadow(0 0 6px ${conn.color2})` }}
+                    />
+                  )}
+                  <path
+                    d={path}
+                    fill="none"
+                    stroke={`url(#grad-${conn.id})`}
+                    strokeWidth={conn.concluded ? 2 : conn.active ? 2 : 1.5}
+                    strokeOpacity={conn.concluded ? 0.6 : conn.active ? 0.8 : 0.2}
+                  />
+                  {conn.active && (
+                    <path
+                      d={path}
+                      fill="none"
+                      stroke="#ffffff"
+                      strokeWidth="1.5"
+                      strokeDasharray="4 16"
+                      className="conn-dash"
+                      strokeOpacity="0.6"
+                    />
+                  )}
+                  {conn.concluded && (
+                    <circle r="3" fill={conn.color2} opacity="0.8">
+                      <animateMotion dur="2s" repeatCount="indefinite" path={path} />
+                    </circle>
+                  )}
+                </g>
+              );
+            })}
+          </svg>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {categoryNodes.map((catNode) => {
-                  const subCats = getChildNodes(catNode.id);
-                  return (
-                    <div key={catNode.id}>
-                      <CategoryNodeCard
-                        node={catNode}
-                        onToggle={() => toggleExpand(catNode.id)}
-                      />
-
-                      {catNode.expanded && subCats.length > 0 && (
-                        <div className="ml-4 mt-2 space-y-2 border-l border-white/5 pl-4">
-                          {subCats.filter(s => s.level === "subcategory").map((subNode) => {
-                            const perspectives = getChildNodes(subNode.id);
-                            return (
-                              <div key={subNode.id}>
-                                <SubCategoryNodeCard
-                                  node={subNode}
-                                  onToggle={() => toggleExpand(subNode.id)}
-                                />
-
-                                {subNode.expanded && perspectives.length > 0 && (
-                                  <div className="ml-4 mt-1.5 space-y-1 border-l border-white/5 pl-3">
-                                    {perspectives.filter(p => p.level === "perspective").map((perspNode) => (
-                                      <PerspectiveNodeCard key={perspNode.id} node={perspNode} />
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-              {!isRunning && conclusionEvent && (
-                <div className="mt-6 rounded-md border border-purple-500/30 bg-purple-950/30 p-4" data-testid="analysis-conclusion">
-                  <p className="text-xs font-bold text-purple-400 uppercase tracking-wider mb-2">Final Recommendation</p>
-                  <p className="text-sm text-white/80 whitespace-pre-line leading-relaxed">{conclusionEvent.message}</p>
+          <div className="relative p-6 lg:p-8" style={{ zIndex: 1 }}>
+            {bossNode && (
+              <div className="flex flex-col items-center">
+                <div ref={(el) => setNodeRef("boss", el)}>
+                  <BossNodeCard node={bossNode} isRunning={isRunning} />
                 </div>
-              )}
-            </div>
-          )}
 
-          {!bossNode && isRunning && (
-            <div className="flex flex-col items-center justify-center h-64 gap-3">
-              <Loader2 className="w-6 h-6 animate-spin text-purple-400" />
-              <p className="text-sm text-white/40">Initializing agent hierarchy...</p>
-            </div>
-          )}
+                <div className="h-8" />
+
+                <div className="flex justify-center gap-4 lg:gap-6 flex-wrap">
+                  {categoryNodes.map((catNode) => {
+                    const subCats = getChildNodes(catNode.id).filter((s) => s.level === "subcategory");
+                    return (
+                      <div key={catNode.id} className="flex flex-col items-center" style={{ minWidth: 180, maxWidth: 240 }}>
+                        <div ref={(el) => setNodeRef(catNode.id, el)}>
+                          <CategoryNodeCard node={catNode} />
+                        </div>
+
+                        {subCats.length > 0 && (
+                          <>
+                            <div className="h-6" />
+                            <div className="flex flex-col items-center gap-3 w-full">
+                              {subCats.map((subNode) => {
+                                const perspectives = getChildNodes(subNode.id).filter((p) => p.level === "perspective");
+                                return (
+                                  <div key={subNode.id} className="flex flex-col items-center w-full">
+                                    <div ref={(el) => setNodeRef(subNode.id, el)} className="w-full">
+                                      <SubCategoryNodeCard node={subNode} />
+                                    </div>
+
+                                    {perspectives.length > 0 && (
+                                      <>
+                                        <div className="h-4" />
+                                        <div className="flex justify-center gap-2 w-full">
+                                          {perspectives.map((perspNode) => (
+                                            <div key={perspNode.id} ref={(el) => setNodeRef(perspNode.id, el)} className="flex-1" style={{ minWidth: 50, maxWidth: 80 }}>
+                                              <PerspectiveNodeCard node={perspNode} />
+                                            </div>
+                                          ))}
+                                        </div>
+                                      </>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {!isRunning && conclusionEvent && (
+                  <div className="mt-8 max-w-2xl w-full rounded-md border border-purple-500/30 bg-purple-950/30 p-5" data-testid="analysis-conclusion">
+                    <p className="text-xs font-bold text-purple-400 uppercase tracking-wider mb-2">Final Recommendation</p>
+                    <p className="text-sm text-white/80 whitespace-pre-line leading-relaxed">{conclusionEvent.message}</p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {!bossNode && isRunning && (
+              <div className="flex flex-col items-center justify-center h-64 gap-3">
+                <Loader2 className="w-6 h-6 animate-spin text-purple-400" />
+                <p className="text-sm text-white/40">Initializing agent hierarchy...</p>
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="w-72 lg:w-80 border-l border-white/10 flex flex-col shrink-0 bg-black/40">
@@ -330,13 +491,13 @@ function StatusIndicator({ status, color }: { status: string; color: string }) {
 function IntensityBar({ intensity, color }: { intensity: number; color: string }) {
   return (
     <div className="flex items-center gap-1">
-      <div className="w-16 h-1.5 rounded-full bg-white/10 overflow-hidden">
+      <div className="w-12 h-1.5 rounded-full bg-white/10 overflow-hidden">
         <div
           className="h-full rounded-full transition-all duration-500"
           style={{ width: `${(intensity / 10) * 100}%`, backgroundColor: color }}
         />
       </div>
-      <span className="text-[9px] text-white/40">{intensity}/10</span>
+      <span className="text-[8px] text-white/40">{intensity}/10</span>
     </div>
   );
 }
@@ -347,12 +508,16 @@ function BossNodeCard({ node, isRunning }: { node: TreeNode; isRunning: boolean 
       className="relative rounded-md border p-4 transition-all duration-300"
       style={{
         borderColor: node.status === "complete" ? "#4ade80" : node.status === "active" ? node.color + "80" : "rgba(255,255,255,0.1)",
-        background: node.status === "active" ? "rgba(192,132,252,0.08)" : "rgba(20,15,35,0.6)",
+        background: node.status === "active"
+          ? "linear-gradient(135deg, rgba(192,132,252,0.15), rgba(139,92,246,0.08))"
+          : "rgba(20,15,35,0.8)",
+        boxShadow: node.status === "active" ? `0 0 30px ${node.color}30` : "none",
+        minWidth: 260,
       }}
       data-testid="node-boss"
     >
       {node.status === "active" && (
-        <div className="absolute -inset-px rounded-md opacity-30 animate-pulse" style={{ boxShadow: `0 0 20px ${node.color}` }} />
+        <div className="absolute -inset-px rounded-md node-glow" style={{ boxShadow: `0 0 24px ${node.color}` }} />
       )}
       <div className="relative flex items-center gap-3">
         <div className="w-10 h-10 rounded-md flex items-center justify-center shrink-0"
@@ -367,27 +532,30 @@ function BossNodeCard({ node, isRunning }: { node: TreeNode; isRunning: boolean 
               <Loader2 className="w-3 h-3 animate-spin text-purple-400" />
             )}
           </div>
-          <p className="text-xs text-white/40 mt-0.5 truncate">{node.lastMessage}</p>
+          <p className="text-xs text-white/40 mt-0.5 truncate max-w-[200px]">{node.lastMessage}</p>
         </div>
       </div>
     </div>
   );
 }
 
-function CategoryNodeCard({ node, onToggle }: { node: TreeNode; onToggle: () => void }) {
+function CategoryNodeCard({ node }: { node: TreeNode }) {
   const info = CATEGORY_INFO[node.id];
   return (
-    <button
-      onClick={onToggle}
-      className="w-full text-left rounded-md border p-3 transition-all duration-300 cursor-pointer"
+    <div
+      className="rounded-md border p-3 transition-all duration-300"
       style={{
         borderColor: node.status === "concluded" || node.status === "complete" ? "#4ade80" + "60" : node.status === "active" ? node.color + "40" : "rgba(255,255,255,0.06)",
-        background: node.status === "active" ? `${node.color}10` : "rgba(20,15,35,0.5)",
+        background: node.status === "active"
+          ? `linear-gradient(135deg, ${node.color}18, ${node.color}08)`
+          : "rgba(20,15,35,0.7)",
+        boxShadow: node.status === "active" ? `0 0 20px ${node.color}20` : "none",
+        minWidth: 160,
       }}
       data-testid={`node-${node.id}`}
     >
       <div className="flex items-center gap-2.5">
-        <div className="w-8 h-8 rounded-md flex items-center justify-center shrink-0 text-xs font-bold text-white"
+        <div className="w-8 h-8 rounded-md flex items-center justify-center shrink-0 text-xs font-bold"
           style={{ backgroundColor: node.color + "30", color: node.color }}>
           {info?.icon || "??"}
         </div>
@@ -399,24 +567,19 @@ function CategoryNodeCard({ node, onToggle }: { node: TreeNode; onToggle: () => 
           </div>
           <p className="text-[10px] text-white/30 mt-0.5 truncate">{node.lastMessage}</p>
         </div>
-        {node.expanded ? (
-          <ChevronDown className="w-3.5 h-3.5 text-white/20 shrink-0" />
-        ) : (
-          <ChevronRight className="w-3.5 h-3.5 text-white/20 shrink-0" />
-        )}
       </div>
-    </button>
+    </div>
   );
 }
 
-function SubCategoryNodeCard({ node, onToggle }: { node: TreeNode; onToggle: () => void }) {
+function SubCategoryNodeCard({ node }: { node: TreeNode }) {
   return (
-    <button
-      onClick={onToggle}
-      className="w-full text-left rounded-md border p-2.5 transition-all duration-300 cursor-pointer"
+    <div
+      className="w-full rounded-md border p-2.5 transition-all duration-300"
       style={{
         borderColor: node.status === "concluded" || node.status === "complete" ? "#4ade80" + "40" : node.status === "active" ? node.color + "30" : "rgba(255,255,255,0.04)",
-        background: node.status === "active" ? `${node.color}08` : "rgba(15,10,30,0.4)",
+        background: node.status === "active" ? `${node.color}0d` : "rgba(15,10,30,0.6)",
+        boxShadow: node.status === "active" ? `0 0 12px ${node.color}15` : "none",
       }}
       data-testid={`node-${node.id}`}
     >
@@ -432,47 +595,38 @@ function SubCategoryNodeCard({ node, onToggle }: { node: TreeNode; onToggle: () 
             {node.status === "active" && <Loader2 className="w-2 h-2 animate-spin" style={{ color: node.color }} />}
           </div>
           {node.status === "concluded" && (
-            <p className="text-[9px] text-white/40 mt-0.5 line-clamp-2">{node.lastMessage}</p>
+            <p className="text-[9px] text-white/40 mt-0.5 line-clamp-1">{node.lastMessage}</p>
           )}
         </div>
-        {node.expanded ? (
-          <ChevronDown className="w-3 h-3 text-white/15 shrink-0" />
-        ) : (
-          <ChevronRight className="w-3 h-3 text-white/15 shrink-0" />
-        )}
       </div>
-    </button>
+    </div>
   );
 }
 
 function PerspectiveNodeCard({ node }: { node: TreeNode }) {
-  const perspLabel = node.perspective === "optimistic" ? "Bull" : node.perspective === "negative" ? "Bear" : "Neutral";
+  const perspLabel = node.perspective === "optimistic" ? "Bull" : node.perspective === "negative" ? "Bear" : "Mid";
   const perspIcon = node.perspective === "optimistic" ? "\u25B2" : node.perspective === "negative" ? "\u25BC" : "\u25C6";
 
   return (
     <div
-      className="rounded border p-2 transition-all duration-300"
+      className="rounded border p-1.5 transition-all duration-300 text-center"
       style={{
         borderColor: node.status === "complete" ? node.color + "40" : node.status === "active" ? node.color + "20" : "rgba(255,255,255,0.03)",
-        background: node.status === "active" ? `${node.color}06` : "rgba(10,8,25,0.3)",
+        background: node.status === "active" ? `${node.color}0a` : "rgba(10,8,25,0.5)",
+        boxShadow: node.status === "active" ? `0 0 8px ${node.color}15` : "none",
       }}
       data-testid={`node-${node.id}`}
     >
-      <div className="flex items-center gap-2">
-        <span className="text-[10px] shrink-0" style={{ color: node.color }}>{perspIcon}</span>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <StatusIndicator status={node.status} color={node.color} />
-            <span className="text-[10px] font-semibold" style={{ color: node.color }}>{perspLabel}</span>
-            {node.intensity !== undefined && (
-              <IntensityBar intensity={node.intensity} color={node.color} />
-            )}
-            {node.status === "active" && <Loader2 className="w-2 h-2 animate-spin" style={{ color: node.color }} />}
-          </div>
-          {node.lastMessage && (node.status === "active" || node.status === "complete") && (
-            <p className="text-[9px] text-white/30 mt-0.5 line-clamp-1">{node.lastMessage}</p>
-          )}
+      <div className="flex flex-col items-center gap-0.5">
+        <span className="text-[9px]" style={{ color: node.color }}>{perspIcon}</span>
+        <div className="flex items-center gap-1">
+          <StatusIndicator status={node.status} color={node.color} />
+          <span className="text-[9px] font-semibold" style={{ color: node.color }}>{perspLabel}</span>
         </div>
+        {node.intensity !== undefined && (
+          <IntensityBar intensity={node.intensity} color={node.color} />
+        )}
+        {node.status === "active" && <Loader2 className="w-2 h-2 animate-spin" style={{ color: node.color }} />}
       </div>
     </div>
   );
