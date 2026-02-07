@@ -1,39 +1,34 @@
 # InvestAI - Autonomous AI-Powered Investment Platform
 
 ## Overview
-An autonomous AI-powered investment app built for a hackathon. Users deposit money, set their risk tolerance, and AI agents analyze different market sectors to make investment decisions automatically. Built with AgentField API integration and Interactive Brokers API for trade execution.
+An autonomous AI-powered investment app built for a hackathon. Super simple: users invest money, set their risk tolerance (0-10), and AI agents handle everything. One page, no complexity. Built with AgentField API integration and Interactive Brokers API for trade execution.
 
 ## Project Architecture
 - **Frontend**: React 18 + TypeScript + Vite + Tailwind CSS + shadcn/ui
 - **Backend**: Express.js (TypeScript) with Drizzle ORM
 - **Database**: PostgreSQL (local)
-- **Routing**: wouter (client), Express (server API)
 - **State**: TanStack React Query
 - **AI Backend**: AgentField API (Python) - multi-agent architecture
 - **Trading**: Interactive Brokers API integration
 
 ### Directory Structure
-- `client/src/pages/` - Dashboard, Invest, Agents, History, Cover
-- `client/src/components/` - ThemeProvider, ThemeToggle, AppSidebar, shadcn/ui
+- `client/src/pages/Home.tsx` - Single-page app (balance, invested, earned, invest form, AI predictions)
+- `client/src/components/` - ThemeProvider, ThemeToggle, shadcn/ui
 - `server/` - Express backend (db.ts, storage.ts, routes.ts)
 - `shared/schema.ts` - Drizzle schema + Zod validation
 
+### Design
+- Single-page app - no sidebar, no multi-page navigation
+- Purple/blue gradient theme (dark by default)
+- "Invest Now" button opens inline card with amount input + risk slider + AI predictions
+- AI predictions show monthly/yearly best/worst case based on amount and risk level
+
 ### Database Tables
-- `users` - User accounts
 - `portfolios` - User portfolio with invested amount, current value, risk level, returns
 - `investments` - Individual investment records
-- `ai_agents` - 6 AI agent definitions (Market Sentinel, Corporate Oracle, Macro Strategist, Geopolitical Radar, Crypto Navigator, Sector Rotator)
+- `ai_agents` - 6 AI agent definitions
 - `agent_activities` - Agent signal/action log
 - `transactions` - Deposit/withdrawal/profit history
-
-### Key Features
-- Dashboard with portfolio value, monthly/yearly returns, agent status
-- Investment page with amount presets and risk/reward slider (1-10)
-- AI Agents page showing 6 agents monitoring different market sectors
-- Transaction history page
-- Dark/light theme toggle
-- Sidebar navigation
-- Agent simulation endpoint for demo
 
 ### API Endpoints
 - `GET /api/portfolio/:userId` - Get or create portfolio
@@ -41,8 +36,6 @@ An autonomous AI-powered investment app built for a hackathon. Users deposit mon
 - `GET /api/investments/:userId` - List investments
 - `POST /api/investments` - Create investment
 - `GET /api/agents` - List AI agents
-- `GET /api/agent-activities` - List agent activities
-- `GET /api/transactions/:userId` - List transactions
 - `POST /api/simulate` - Simulate agent activity (demo)
 
 ## Hackathon Context
@@ -53,10 +46,12 @@ An autonomous AI-powered investment app built for a hackathon. Users deposit mon
 - Demo user ID: "demo-user"
 
 ## Recent Changes
-- 2025-02-07: Full app build - schema, storage, routes, all pages, sidebar, dark theme
+- 2025-02-07: Simplified to single-page app with invest form, risk slider, AI predictions
+- 2025-02-07: Purple/blue gradient theme, removed sidebar/multi-page navigation
 
 ## User Preferences
+- Wants SIMPLE app - invest and boom, it invests
+- No portfolio breakdown, no company-level details
+- Just: amount invested, amount earned, invest button with risk slider
+- AI predictions on each risk level
 - Hackathon project - speed is priority
-- Backend-focused development
-- Python for AI agent code (AgentField API)
-- TypeScript/React for frontend UI
