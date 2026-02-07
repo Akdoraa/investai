@@ -137,23 +137,26 @@ export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
         });
 
         if (event.parentId) {
+          const getColorForId = (id: string, level?: string, perspective?: string) => {
+            if (id === "boss") return "#c084fc";
+            if (CATEGORY_COLORS[id]) return CATEGORY_COLORS[id];
+            if (SUB_CATEGORY_COLORS[id]) return SUB_CATEGORY_COLORS[id];
+            if (level === "perspective") return PERSPECTIVE_COLORS[perspective || "neutral"];
+            return "#c084fc";
+          };
+
           setConnections((prev) => {
             const connId = `${event.parentId}->${event.agentId}`;
+            const isActive = event.type === "thinking" || event.type === "finding";
+            const isConcluded = event.type === "conclusion" || event.type === "complete";
             const existing = prev.find((c) => c.id === connId);
             if (existing) {
-              const isActive = event.type === "thinking" || event.type === "finding";
-              const isConcluded = event.type === "conclusion" || event.type === "complete";
               return prev.map((c) =>
                 c.id === connId ? { ...c, active: isActive, concluded: c.concluded || isConcluded } : c
               );
             }
-            let color1 = "#c084fc";
-            let color2 = "#c084fc";
-            const parentNode = nodes.get(event.parentId!);
-            if (parentNode) color1 = parentNode.color;
-            if (event.level === "category") color2 = CATEGORY_COLORS[event.agentId] || "#c084fc";
-            else if (event.level === "subcategory") color2 = SUB_CATEGORY_COLORS[event.agentId] || "#94a3b8";
-            else if (event.level === "perspective") color2 = PERSPECTIVE_COLORS[event.perspective || "neutral"];
+            const color1 = getColorForId(event.parentId!);
+            const color2 = getColorForId(event.agentId, event.level, event.perspective);
 
             return [
               ...prev,
@@ -163,8 +166,8 @@ export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
                 toId: event.agentId,
                 color1,
                 color2,
-                active: event.type === "thinking" || event.type === "finding",
-                concluded: event.type === "conclusion" || event.type === "complete",
+                active: isActive,
+                concluded: isConcluded,
               },
             ];
           });
@@ -182,8 +185,8 @@ export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
     };
   }, [amount, riskLevel]);
 
-  const updateConnCoords = useCallback(() => {
-    if (!treeRef.current || !svgRef.current) return;
+  const computeCoords = useCallback(() => {
+    if (!treeRef.current) return;
     const treeRect = treeRef.current.getBoundingClientRect();
     const scrollTop = treeRef.current.scrollTop;
     const scrollLeft = treeRef.current.scrollLeft;
@@ -206,13 +209,21 @@ export function AnalysisPanel({ amount, riskLevel, onClose }: Props) {
     });
 
     setConnCoords(newCoords);
-    rafRef.current = requestAnimationFrame(updateConnCoords);
   }, [connections]);
 
   useEffect(() => {
-    rafRef.current = requestAnimationFrame(updateConnCoords);
+    rafRef.current = requestAnimationFrame(computeCoords);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [updateConnCoords]);
+  }, [computeCoords, nodes]);
+
+  useEffect(() => {
+    const el = treeRef.current;
+    if (!el) return;
+    const handler = () => { cancelAnimationFrame(rafRef.current); rafRef.current = requestAnimationFrame(computeCoords); };
+    el.addEventListener("scroll", handler, { passive: true });
+    window.addEventListener("resize", handler);
+    return () => { el.removeEventListener("scroll", handler); window.removeEventListener("resize", handler); };
+  }, [computeCoords]);
 
   useEffect(() => {
     if (logRef.current) {
